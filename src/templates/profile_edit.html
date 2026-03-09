@@ -1,0 +1,490 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit" if editing else "New" }} Profile — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>{% if editing %}Edit Profile: {{ profile.type }}{% else %}Create New Profile{% endif %}</h2>
+        <p>{% if cloning %}Cloning from {{ clone_source }}{% elif editing %}Modify profile settings{% else %}Define a new agent profile{% endif %}</p>
+    </div>
+</div>
+
+<form action="/api/profiles" method="post">
+    {% if editing %}
+    <input type="hidden" name="original_type" value="{{ profile.type }}">
+    {% endif %}
+
+    <!-- Basic -->
+    <div class="card section">
+        <div class="card-header">Basic</div>
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Type</label>
+                    <input type="text" name="type" value="{{ profile.type if editing else '' }}"
+                           {% if editing %}readonly{% endif %}
+                           required pattern="[a-z0-9_-]+" placeholder="e.g. developer">
+                    <span class="form-hint">Unique identifier (lowercase, no spaces)</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Display Name Prefix</label>
+                    <input type="text" name="display_name_prefix"
+                           value="{{ profile.display_name_prefix }}"
+                           placeholder="e.g. Dev">
+                    <span class="form-hint">Auto-name: {prefix}-{short_id}</span>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <input type="text" name="description"
+                       value="{{ profile.description }}"
+                       placeholder="Brief description of this agent type">
+            </div>
+        </div>
+    </div>
+
+    <!-- LLM -->
+    <div class="card section">
+        <div class="card-header">LLM Configuration</div>
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Provider</label>
+                    <select name="llm_provider">
+                        <option value="arca-gateway" {{ 'selected' if profile.llm.provider == 'arca-gateway' }}>arca-gateway</option>
+                        <option value="vertex" {{ 'selected' if profile.llm.provider == 'vertex' }}>vertex</option>
+                        <option value="anthropic" {{ 'selected' if profile.llm.provider == 'anthropic' }}>anthropic</option>
+                        <option value="openai" {{ 'selected' if profile.llm.provider == 'openai' }}>openai</option>
+                        <option value="deepseek" {{ 'selected' if profile.llm.provider == 'deepseek' }}>deepseek</option>
+                        <option value="zai" {{ 'selected' if profile.llm.provider == 'zai' }}>zai (GLM)</option>
+                        <option value="huggingface" {{ 'selected' if profile.llm.provider == 'huggingface' }}>huggingface</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Model</label>
+                    <select name="llm_model" id="llm-model-select" required>
+                        {% if profile.llm.model %}
+                        <option value="{{ profile.llm.model }}" selected>{{ profile.llm.model }}</option>
+                        {% endif %}
+                    </select>
+                    <input type="text" id="llm-model-custom" style="display: none; margin-top: 6px;"
+                           placeholder="Type custom model ID...">
+                    <span class="form-hint" id="llm-model-hint">Select a provider to load available models</span>
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Model Display Name</label>
+                    <input type="text" name="llm_model_name" value="{{ profile.llm.model_name }}"
+                           placeholder="e.g. Gemini 2.5 Flash">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Base URL</label>
+                    <input type="text" name="llm_base_url" value="{{ profile.llm.base_url or '' }}"
+                           placeholder="Override (leave empty for default)">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">API Key</label>
+                <input type="password" name="llm_api_key" value="{{ profile.llm.api_key or '' }}"
+                       placeholder="Leave empty to use provider default">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Fallback Models</label>
+                <input type="text" name="llm_fallback_models"
+                       value="{{ profile.llm.fallback_models|join(', ') if profile.llm.fallback_models else '' }}"
+                       placeholder="e.g. vertex/gemini-2.5-flash, arca-gateway/qwen2.5-7b">
+                <span class="form-hint">Comma-separated, format: provider/model</span>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Sub-Agent Model</label>
+                    <input type="text" name="llm_sub_agent_model"
+                           value="{{ profile.llm.sub_agent_model or '' }}"
+                           placeholder="e.g. qwen2.5-7b">
+                    <span class="form-hint">Lighter model for background tasks</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Sub-Agent Provider</label>
+                    <select name="llm_sub_agent_provider">
+                        <option value="" {{ 'selected' if not profile.llm.sub_agent_provider }}>Same as primary</option>
+                        <option value="arca-gateway" {{ 'selected' if profile.llm.sub_agent_provider == 'arca-gateway' }}>arca-gateway</option>
+                        <option value="vertex" {{ 'selected' if profile.llm.sub_agent_provider == 'vertex' }}>vertex</option>
+                        <option value="anthropic" {{ 'selected' if profile.llm.sub_agent_provider == 'anthropic' }}>anthropic</option>
+                        <option value="openai" {{ 'selected' if profile.llm.sub_agent_provider == 'openai' }}>openai</option>
+                        <option value="deepseek" {{ 'selected' if profile.llm.sub_agent_provider == 'deepseek' }}>deepseek</option>
+                        <option value="zai" {{ 'selected' if profile.llm.sub_agent_provider == 'zai' }}>zai (GLM)</option>
+                        <option value="huggingface" {{ 'selected' if profile.llm.sub_agent_provider == 'huggingface' }}>huggingface</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Role -->
+    <div class="card section">
+        <div class="card-header">Role</div>
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Role ID</label>
+                    <input type="text" name="role_id" value="{{ profile.role.id }}"
+                           placeholder="e.g. developer">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Role Name</label>
+                    <input type="text" name="role_name" value="{{ profile.role.name }}"
+                           placeholder="e.g. Developer">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Role Description</label>
+                <input type="text" name="role_description" value="{{ profile.role.description }}"
+                       placeholder="Brief role description">
+            </div>
+            <div class="form-group">
+                <label class="form-label">System Prompt</label>
+                <textarea name="role_system_prompt" rows="8" placeholder="Agent instructions..."
+                          style="font-size: 0.8rem !important; line-height: 1.6 !important;">{{ profile.role.system_prompt }}</textarea>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Permissions</label>
+                <input type="text" name="role_permissions"
+                       value="{{ profile.role.permissions|join(', ') }}"
+                       placeholder="e.g. read, write, execute">
+                <span class="form-hint">Comma-separated permissions</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rooms + Container side by side -->
+    <div class="form-grid section">
+        <div class="card">
+            <div class="card-header">Rooms</div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label class="form-label">Assigned Rooms</label>
+                    <input type="text" name="rooms" value="{{ profile.rooms|join(', ') }}"
+                           placeholder="e.g. general, dev, code-review">
+                    <span class="form-hint">Comma-separated room names</span>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">Container Limits</div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Memory</label>
+                        <select name="container_memory_limit">
+                            {% for opt in ["256m", "512m", "1g", "2g", "4g", "8g"] %}
+                            <option value="{{ opt }}" {{ 'selected' if profile.container.memory_limit == opt }}>{{ opt }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">CPU</label>
+                        <select name="container_cpu_limit">
+                            {% for opt in ["0.5", "1.0", "2.0", "4.0"] %}
+                            <option value="{{ opt }}" {{ 'selected' if profile.container.cpu_limit == opt }}>{{ opt }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pacing -->
+    <div class="card section">
+        <div class="card-header">Response Pacing</div>
+        <div class="card-body">
+            <div style="margin-bottom: 16px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem;">
+                    <input type="checkbox" name="pacing_enabled" value="true"
+                           {% if profile.pacing.enabled %}checked{% endif %}
+                           style="width: auto !important; padding: 0 !important;">
+                    Enable response pacing
+                </label>
+                <span class="form-hint" style="margin-top: 4px; display: block;">Simulates reading + typing delay so agents don't respond instantly</span>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Typing Speed (WPM)</label>
+                    <input type="number" name="pacing_typing_wpm"
+                           value="{{ profile.pacing.typing_wpm }}"
+                           min="50" max="1000" step="10" placeholder="200">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Min Delay (ms)</label>
+                    <input type="number" name="pacing_min_delay_ms"
+                           value="{{ profile.pacing.min_delay_ms }}"
+                           min="0" max="10000" step="500" placeholder="2000">
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Jitter (%)</label>
+                    <input type="number" name="pacing_jitter_pct"
+                           value="{{ profile.pacing.jitter_pct }}"
+                           min="0" max="50" step="5" placeholder="25">
+                    <span class="form-hint">Random variation on delays</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Preview</label>
+                    <div id="pacing-preview" style="font-size: 0.8rem; color: var(--text-muted); padding: 10px 0;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Memory Seeds -->
+    <div class="card section">
+        <div class="card-header">Memory Seeds</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0; margin-bottom: 12px;">
+                Pre-loaded knowledge injected into Mem0 on first boot. One fact per line.
+            </p>
+            <textarea name="memory_seeds" rows="8" placeholder="e.g. Always check for nil values before accessing table fields in Lua"
+                      style="font-size: 0.8rem !important; line-height: 1.6 !important;">{{ profile.seeds|join('\n') if profile.seeds else '' }}</textarea>
+        </div>
+    </div>
+
+    <!-- Study Topics (Context7) -->
+    <div class="card section">
+        <div class="card-header">Study Topics — Context7</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0; margin-bottom: 12px;">
+                Documentation to fetch from Context7 and memorize on first boot.
+                Requires <code>context7_api_key</code> in Settings and Mem0 enabled.
+            </p>
+            <textarea name="study_topics" rows="8" placeholder="lua: tables, metatables, and OOP patterns; error handling with pcall&#10;fivem: server and client scripting API; NUI callbacks and events"
+                      style="font-family: 'JetBrains Mono', monospace !important; font-size: 0.8rem !important; line-height: 1.6 !important;">{% for t in profile.study_topics %}{{ t.library }}{% if t.focus %}: {{ t.focus|join('; ') }}{% endif %}{{ '\n' if not loop.last }}{% endfor %}</textarea>
+            <span class="form-hint">
+                Format: <code>library: focus1; focus2</code> — one library per line.
+                Leave focus empty for general docs.
+            </span>
+        </div>
+    </div>
+
+    <!-- Git Study -->
+    <div class="card section">
+        <div class="card-header">Git Study — Commit History</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0; margin-bottom: 12px;">
+                Fetch recent commits from GitHub and memorize into Mem0 on first boot.
+                Requires Mem0 enabled.
+            </p>
+            <div style="margin-bottom: 16px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem;">
+                    <input type="checkbox" name="git_study_enabled" value="true"
+                           {% if profile.git_study.enabled %}checked{% endif %}
+                           style="width: auto !important; padding: 0 !important;">
+                    Enable git study
+                </label>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Repositories</label>
+                <textarea name="git_study_repos" rows="3" placeholder="org/repo-name&#10;org/another-repo"
+                          style="font-family: 'JetBrains Mono', monospace !important; font-size: 0.8rem !important; line-height: 1.6 !important;">{% for r in profile.git_study.repos %}{{ r }}{{ '\n' if not loop.last }}{% endfor %}</textarea>
+                <span class="form-hint">One repository per line (org/repo format)</span>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Days</label>
+                    <input type="number" name="git_study_days"
+                           value="{{ profile.git_study.days }}"
+                           min="1" max="30" step="1" placeholder="2">
+                    <span class="form-hint">How many days of history to fetch</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Max Diff Lines</label>
+                    <input type="number" name="git_study_max_diff_lines"
+                           value="{{ profile.git_study.max_diff_lines }}"
+                           min="0" max="1000" step="50" placeholder="200">
+                    <span class="form-hint">0 = no diffs (headers only)</span>
+                </div>
+            </div>
+            <div style="margin-top: 8px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem;">
+                    <input type="checkbox" name="git_study_include_diffs" value="true"
+                           {% if profile.git_study.include_diffs %}checked{% endif %}
+                           style="width: auto !important; padding: 0 !important;">
+                    Include file diffs
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Base preview -->
+    {% if base_profile %}
+    <div class="section">
+        <details>
+            <summary style="cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); padding: 8px 0;">Base defaults reference (_base.yaml)</summary>
+            <div class="card" style="margin-top: 8px;">
+                <div class="card-body">
+                    <table class="data-table" style="width: 100%; font-size: 0.8rem;">
+                        <tbody>
+                            <tr><td style="width: 120px;"><strong>LLM</strong></td><td>{{ base_profile.get('llm', {}).get('provider', '') }} / {{ base_profile.get('llm', {}).get('model', '') }}</td></tr>
+                            <tr><td><strong>Model Name</strong></td><td>{{ base_profile.get('llm', {}).get('model_name', '') }}</td></tr>
+                            <tr><td><strong>Memory</strong></td><td>{{ base_profile.get('container', {}).get('memory_limit', '') }}</td></tr>
+                            <tr><td><strong>CPU</strong></td><td>{{ base_profile.get('container', {}).get('cpu_limit', '') }}</td></tr>
+                            <tr><td><strong>Rooms</strong></td><td>{{ base_profile.get('rooms', [])|join(', ') }}</td></tr>
+                            {% set bp = base_profile.get('pacing', {}) %}
+                            <tr><td><strong>Pacing</strong></td><td>{{ bp.get('typing_wpm', 200) }} WPM, {{ bp.get('min_delay_ms', 2000) }}ms min, ±{{ bp.get('jitter_pct', 25) }}%</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </details>
+    </div>
+    {% endif %}
+
+    <div class="btn-group">
+        <button type="submit" class="btn btn-primary">Save Profile</button>
+        <a href="/profiles" class="btn btn-secondary">Cancel</a>
+    </div>
+</form>
+<script>
+/* ── Pacing preview ── */
+function updatePacingPreview() {
+    var wpm = parseInt(document.querySelector('[name="pacing_typing_wpm"]').value) || 200;
+    var minMs = parseInt(document.querySelector('[name="pacing_min_delay_ms"]').value) || 2000;
+    var el = document.getElementById('pacing-preview');
+    if (!el) return;
+    var examples = [
+        { label: 'Short (5w)', words: 5 },
+        { label: 'Medium (40w)', words: 40 },
+        { label: 'Long (100w)', words: 100 }
+    ];
+    var lines = [];
+    for (var i = 0; i < examples.length; i++) {
+        var ex = examples[i];
+        var typingMs = (ex.words / wpm) * 60000;
+        var totalSec = ((minMs + typingMs) / 1000).toFixed(1);
+        lines.push(ex.label + ': ~' + totalSec + 's');
+    }
+    el.textContent = lines.join(' · ');
+}
+document.querySelector('[name="pacing_typing_wpm"]').addEventListener('input', updatePacingPreview);
+document.querySelector('[name="pacing_min_delay_ms"]').addEventListener('input', updatePacingPreview);
+updatePacingPreview();
+
+/* ── Dynamic model loading ── */
+(function() {
+    var providerSelect = document.querySelector('[name="llm_provider"]');
+    var modelSelect = document.getElementById('llm-model-select');
+    var customInput = document.getElementById('llm-model-custom');
+    var hint = document.getElementById('llm-model-hint');
+    var currentModel = '{{ profile.llm.model | e }}';
+    var _cache = {};
+
+    function loadModels(provider, preserveValue) {
+        var selected = preserveValue || modelSelect.value;
+        if (!provider) return;
+
+        if (_cache[provider]) {
+            populateSelect(_cache[provider], selected);
+            return;
+        }
+
+        modelSelect.disabled = true;
+        hint.textContent = 'Loading models...';
+
+        fetch('/api/models?provider=' + encodeURIComponent(provider))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var models = data.models || [];
+                _cache[provider] = models;
+                populateSelect(models, selected);
+                if (data.error) {
+                    hint.textContent = 'Warning: ' + data.error;
+                    hint.style.color = 'var(--warning)';
+                } else {
+                    hint.textContent = models.length + ' models available';
+                    hint.style.color = '';
+                }
+            })
+            .catch(function(err) {
+                hint.textContent = 'Failed to load: ' + err.message;
+                hint.style.color = 'var(--danger)';
+            })
+            .finally(function() {
+                modelSelect.disabled = false;
+            });
+    }
+
+    function populateSelect(models, selected) {
+        /* Clear existing options via DOM */
+        while (modelSelect.firstChild) modelSelect.removeChild(modelSelect.firstChild);
+
+        /* If the saved model is not in the fetched list, add it at the top */
+        var selectedInList = false;
+        for (var i = 0; i < models.length; i++) {
+            if (models[i] === selected) { selectedInList = true; break; }
+        }
+
+        if (selected && !selectedInList) {
+            var opt = document.createElement('option');
+            opt.value = selected;
+            opt.textContent = selected + ' (current)';
+            opt.selected = true;
+            modelSelect.appendChild(opt);
+        }
+
+        for (var i = 0; i < models.length; i++) {
+            var opt = document.createElement('option');
+            opt.value = models[i];
+            opt.textContent = models[i];
+            if (models[i] === selected) opt.selected = true;
+            modelSelect.appendChild(opt);
+        }
+
+        /* Custom option */
+        var customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = '\u2014 Custom model ID \u2014';
+        modelSelect.appendChild(customOpt);
+
+        toggleCustom(false);
+    }
+
+    function toggleCustom(show) {
+        if (show) {
+            customInput.style.display = 'block';
+            customInput.focus();
+        } else {
+            customInput.style.display = 'none';
+        }
+    }
+
+    modelSelect.addEventListener('change', function() {
+        if (modelSelect.value === '__custom__') {
+            toggleCustom(true);
+        } else {
+            toggleCustom(false);
+        }
+    });
+
+    customInput.addEventListener('input', function() {
+        /* Sync custom value into the __custom__ option so form submits it */
+        var v = customInput.value.trim();
+        if (!v) return;
+        var opts = modelSelect.options;
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].value === '__custom__' || opts[i].textContent.indexOf('(custom)') !== -1) {
+                opts[i].value = v;
+                opts[i].textContent = v + ' (custom)';
+                break;
+            }
+        }
+    });
+
+    providerSelect.addEventListener('change', function() {
+        loadModels(providerSelect.value);
+    });
+
+    /* Load on page init */
+    loadModels(providerSelect.value, currentModel);
+})();
+</script>
+{% endblock %}

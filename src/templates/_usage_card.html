@@ -1,0 +1,101 @@
+{% macro fmt_tokens(n) %}{% if n >= 1000000 %}{{ "%.1f"|format(n / 1000000) }}M{% elif n >= 1000 %}{{ "%.1f"|format(n / 1000) }}K{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro fmt_cost(v) %}${{ "%.4f"|format(v) }}{% endmacro %}
+
+{% if usage.error and usage.message_count == 0 %}
+<div class="card">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        LLM Usage
+        <button class="btn btn-sm btn-ghost"
+                hx-get="/partial/usage/{{ agent.agent_id }}?refresh=true"
+                hx-target="#usage-card"
+                hx-swap="innerHTML">Refresh</button>
+    </div>
+    <div class="card-body">
+        <p style="color: var(--text-muted); margin: 0;">{{ usage.error }}</p>
+    </div>
+</div>
+{% elif usage.message_count == 0 and usage.session_count == 0 %}
+<div class="card">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        LLM Usage
+        <button class="btn btn-sm btn-ghost"
+                hx-get="/partial/usage/{{ agent.agent_id }}?refresh=true"
+                hx-target="#usage-card"
+                hx-swap="innerHTML">Refresh</button>
+    </div>
+    <div class="card-body">
+        <p style="color: var(--text-muted); margin: 0;">No usage data yet</p>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+        LLM Usage
+        <button class="btn btn-sm btn-ghost"
+                hx-get="/partial/usage/{{ agent.agent_id }}?refresh=true"
+                hx-target="#usage-card"
+                hx-swap="innerHTML">Refresh</button>
+    </div>
+    <div class="card-body">
+        <div class="stats-row" style="margin-bottom: 16px;">
+            <div class="stat-card">
+                <div class="stat-value">{{ fmt_tokens(usage.input_tokens) }}</div>
+                <div class="stat-label">Input Tokens</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ fmt_tokens(usage.output_tokens) }}</div>
+                <div class="stat-label">Output Tokens</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ fmt_tokens(usage.total_tokens) }}</div>
+                <div class="stat-label">Total Tokens</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" style="color: var(--warning);">{{ fmt_cost(usage.cost_total) }}</div>
+                <div class="stat-label">Total Cost</div>
+            </div>
+        </div>
+        <ul class="info-list">
+            <li>
+                <span class="info-label">Sessions</span>
+                <span class="info-value">{{ usage.session_count }}</span>
+            </li>
+            <li>
+                <span class="info-label">Messages</span>
+                <span class="info-value">{{ usage.message_count }}</span>
+            </li>
+            {% if usage.cache_read_tokens > 0 or usage.cache_write_tokens > 0 %}
+            <li>
+                <span class="info-label">Cache Read</span>
+                <span class="info-value">{{ fmt_tokens(usage.cache_read_tokens) }}</span>
+            </li>
+            <li>
+                <span class="info-label">Cache Write</span>
+                <span class="info-value">{{ fmt_tokens(usage.cache_write_tokens) }}</span>
+            </li>
+            {% endif %}
+            <li>
+                <span class="info-label">Input Cost</span>
+                <span class="info-value" style="color: var(--warning);">{{ fmt_cost(usage.cost_input) }}</span>
+            </li>
+            <li>
+                <span class="info-label">Output Cost</span>
+                <span class="info-value" style="color: var(--warning);">{{ fmt_cost(usage.cost_output) }}</span>
+            </li>
+        </ul>
+        {% if usage.error %}
+        <p style="color: var(--text-muted); font-size: 0.78rem; margin: 12px 0 0;">Note: {{ usage.error }}</p>
+        {% endif %}
+        <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
+            <button class="btn btn-sm btn-danger"
+                    hx-post="/api/usage/{{ agent.agent_id }}/reset"
+                    hx-target="#usage-card"
+                    hx-swap="innerHTML"
+                    hx-confirm="Reset all usage metrics for this agent? This deletes all session history and cannot be undone.">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                Reset Metrics
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}

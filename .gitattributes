@@ -1,0 +1,17 @@
+# Force LF line endings for shell scripts (critical for WSL/Linux)
+*.sh text eol=lf
+docker/entrypoint.sh text eol=lf
+docker/healthcheck.sh text eol=lf
+docker/smoke-test.sh text eol=lf
+
+# Keep Python and JS as auto
+*.py text
+*.js text
+*.mjs text
+*.html text
+*.css text
+*.yaml text
+*.yml text
+*.json text
+*.md text
+*.toml text

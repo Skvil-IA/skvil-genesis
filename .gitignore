@@ -1,0 +1,26 @@
+# Environment (API keys, secrets)
+.env
+
+# Claude Code config
+.claude/
+.mcp.json
+
+# Agent state (tokens, container IDs, chat history)
+state/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

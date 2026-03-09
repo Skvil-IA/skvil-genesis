@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Spawn Agent — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Spawn New Agent</h2>
+        <p>Select a profile and configure the agent</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form action="/api/spawn" method="post">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="profile-select">Profile Type</label>
+                    <select name="profile_type" id="profile-select" required>
+                        <option value="" disabled selected>Select a profile...</option>
+                        {% for p in profiles %}
+                        <option value="{{ p }}">{{ p }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="agent-name">Agent Name</label>
+                    <input type="text" name="name" id="agent-name" placeholder="e.g. my-developer-01">
+                    <span class="form-hint">(optional, auto-generated if empty)</span>
+                </div>
+            </div>
+
+            <div id="profile-preview"></div>
+
+            <details>
+                <summary>LLM Override (optional)</summary>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="llm-provider">Provider</label>
+                        <select name="llm_provider" id="llm-provider">
+                            <option value="">— no override —</option>
+                            <option value="arca-gateway">arca-gateway</option>
+                            <option value="vertex">vertex</option>
+                            <option value="anthropic">anthropic</option>
+                            <option value="openai">openai</option>
+                            <option value="deepseek">deepseek</option>
+                            <option value="zai">zai (GLM)</option>
+                            <option value="huggingface">huggingface</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="llm-model">Model</label>
+                        <select name="llm_model" id="llm-model" disabled>
+                            <option value="">Select a provider first</option>
+                        </select>
+                    </div>
+                </div>
+            </details>
+
+            <div class="section">
+                <button type="submit" class="btn btn-primary">Spawn Agent</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function clearSelect(sel) {
+        while (sel.options.length > 0) sel.remove(0);
+    }
+
+    function addOption(sel, value, text) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = text;
+        sel.appendChild(opt);
+    }
+
+    document.getElementById('profile-select').addEventListener('change', function() {
+        const val = this.value;
+        if (val) {
+            htmx.ajax('GET', '/partial/profile-preview/' + val, '#profile-preview');
+        }
+    });
+
+    document.getElementById('llm-provider').addEventListener('change', function() {
+        const provider = this.value;
+        const modelSelect = document.getElementById('llm-model');
+
+        clearSelect(modelSelect);
+
+        if (!provider) {
+            addOption(modelSelect, '', 'Select a provider first');
+            modelSelect.disabled = true;
+            return;
+        }
+
+        addOption(modelSelect, '', 'Loading models...');
+        modelSelect.disabled = true;
+
+        fetch('/api/models?provider=' + encodeURIComponent(provider))
+            .then(r => r.json())
+            .then(data => {
+                clearSelect(modelSelect);
+                addOption(modelSelect, '', '— select model —');
+                (data.models || []).forEach(m => addOption(modelSelect, m, m));
+                modelSelect.disabled = false;
+            })
+            .catch(() => {
+                clearSelect(modelSelect);
+                addOption(modelSelect, '', 'Failed to load models');
+                modelSelect.disabled = true;
+            });
+    });
+</script>
+{% endblock %}

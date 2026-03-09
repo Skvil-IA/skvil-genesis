@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Logs: {{ agent.agent_name }} — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Live Logs</h2>
+        <p><code>{{ agent.container_name }}</code> &mdash; {{ agent.agent_name }}</p>
+    </div>
+    <a href="/agents/{{ agent.agent_id }}" class="btn btn-secondary">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        Back to detail
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-header" style="display: flex; align-items: center; justify-content: space-between;">
+        <span>Output</span>
+        <span class="badge badge-running">streaming</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div id="log-container"
+             class="log-viewer"
+             style="border: none; border-radius: 0;"
+             hx-ext="sse"
+             sse-connect="/api/logs-stream/{{ agent.agent_id }}"
+             sse-swap="log"
+             hx-swap="beforeend scroll:bottom">
+        </div>
+    </div>
+</div>
+
+<script>
+    // Auto-scroll log container
+    const logEl = document.getElementById('log-container');
+    const observer = new MutationObserver(() => {
+        logEl.scrollTop = logEl.scrollHeight;
+    });
+    observer.observe(logEl, { childList: true });
+</script>
+{% endblock %}

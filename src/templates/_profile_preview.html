@@ -1,0 +1,20 @@
+<div class="card">
+    <div class="card-header">Profile: {{ profile.type }}</div>
+    <div class="card-body">
+        <p>{{ profile.description }}</p>
+        <table class="data-table">
+            <tbody>
+                <tr><td><strong>Role</strong></td><td>{{ profile.role.name }} (<code>{{ profile.role.id }}</code>)</td></tr>
+                <tr><td><strong>LLM</strong></td><td>{{ profile.llm.provider }}/{{ profile.llm.model }}</td></tr>
+                <tr><td><strong>Rooms</strong></td><td>{{ profile.rooms | join(", ") }}</td></tr>
+                <tr><td><strong>Resources</strong></td><td>Memory: {{ profile.container.memory_limit }}, CPU: {{ profile.container.cpu_limit }}</td></tr>
+                {% if profile.llm.fallback_models %}
+                <tr><td><strong>Fallbacks</strong></td><td>{{ profile.llm.fallback_models | join(", ") }}</td></tr>
+                {% endif %}
+                {% if profile.llm.sub_agent_model %}
+                <tr><td><strong>Sub-Agent</strong></td><td>{{ profile.llm.sub_agent_provider or profile.llm.provider }}/{{ profile.llm.sub_agent_model }}</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>

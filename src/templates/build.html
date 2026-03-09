@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Build Image — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Build Docker Image</h2>
+        <p>
+            <code>{{ image_name }}</code>
+            {% if image_exists %}
+            &mdash; <span style="color: var(--success);">image exists</span>
+            {% else %}
+            &mdash; <span style="color: var(--warning);">not found, build required</span>
+            {% endif %}
+        </p>
+    </div>
+    <div class="btn-group">
+        <button id="btn-build" class="btn btn-primary" onclick="startBuild(false, false)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
+            Build
+        </button>
+        <button id="btn-build-nc" class="btn btn-secondary" onclick="startBuild(true, false)">No Cache</button>
+        <button id="btn-build-prune" class="btn btn-secondary" onclick="startBuild(true, true)">Prune & Build</button>
+        {% if image_exists %}
+        <button id="btn-smoke" class="btn btn-secondary" onclick="runSmokeTest()">Smoke Test</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if update_available %}
+<div id="update-banner" style="
+    background: var(--accent-subtle);
+    border: 1px solid rgba(99,102,241,0.25);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+">
+    <div>
+        <div style="font-weight: 600; font-size: 0.9rem; color: var(--accent-hover); margin-bottom: 4px;">
+            OpenClaw {{ latest_version }} available
+        </div>
+        <div style="font-size: 0.8rem; color: var(--text-muted);">
+            Pinned: <code>{{ current_version }}</code> &rarr; <code>{{ latest_version }}</code>
+            &mdash; runtime patches (entrypoint.sh) are applied at container start, not at build time.
+        </div>
+    </div>
+    <button id="btn-update" class="btn btn-primary btn-sm" onclick="updateAndBuild('{{ latest_version }}')" style="white-space: nowrap;">
+        Update & Build
+    </button>
+</div>
+{% elif current_version %}
+<div style="
+    background: var(--success-subtle);
+    border: 1px solid rgba(34,197,94,0.2);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 0.8rem;
+    color: var(--success);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+">
+    <span>OpenClaw <code>{{ current_version }}</code> &mdash; up to date</span>
+    {% if prev_version and prev_version != current_version %}
+    <button class="btn btn-sm btn-secondary" onclick="rollback('{{ prev_version }}')" style="font-size: 0.75rem;">
+        Rollback to {{ prev_version }}
+    </button>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if prev_version and prev_version != current_version and update_available %}
+<div style="
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: -10px;
+    margin-bottom: 14px;
+    padding-left: 2px;
+">
+    Previous version: <code>{{ prev_version }}</code>
+    &mdash; <a href="#" onclick="event.preventDefault(); rollback('{{ prev_version }}');" style="font-size: 0.78rem;">rollback</a>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header">Build Output</div>
+    <div class="card-body" style="padding: 0;">
+        <div id="build-output" class="log-viewer" style="border: none; border-radius: 0;">Click Build to start...</div>
+    </div>
+</div>
+
+<div id="smoke-result" style="display: none; border-radius: var(--radius); padding: 10px 16px; font-size: 0.85rem; font-weight: 600; margin-top: 12px;"></div>
+
+<script>
+var _buildWasUpdate = false;
+var _prevVersion = '{{ prev_version }}';
+
+function appendLogLine(container, text) {
+    var span = document.createElement('span');
+    span.className = 'log-line';
+    span.textContent = text;
+    container.appendChild(span);
+    return span;
+}
+
+function disableAll() {
+    document.querySelectorAll('.btn-group button, #btn-update').forEach(function(b) {
+        b.disabled = true; b.ariaBusy = 'true';
+    });
+}
+function enableAll() {
+    document.querySelectorAll('.btn-group button, #btn-update').forEach(function(b) {
+        b.disabled = false; b.ariaBusy = 'false';
+    });
+}
+
+function startBuild(nocache, prune) {
+    var output = document.getElementById('build-output');
+    document.getElementById('smoke-result').style.display = 'none';
+
+    output.textContent = '';
+    appendLogLine(output, 'Starting...');
+    disableAll();
+
+    var url = '/api/build-stream?nocache=' + (nocache ? 'true' : 'false') + '&prune=' + (prune ? 'true' : 'false');
+    var evtSource = new EventSource(url);
+
+    evtSource.addEventListener('log', function(e) {
+        appendLogLine(output, e.data);
+        output.scrollTop = output.scrollHeight;
+    });
+
+    evtSource.addEventListener('done', function(e) {
+        var span = appendLogLine(output, e.data);
+        span.style.fontWeight = '600';
+        span.style.color = e.data.toLowerCase().indexOf('failed') !== -1 ? 'var(--danger)' : 'var(--success)';
+        evtSource.close();
+        // Auto-run smoke test after successful build
+        if (e.data.toLowerCase().indexOf('failed') === -1) {
+            runSmokeTest();
+        } else {
+            enableAll();
+            if (_buildWasUpdate && _prevVersion) {
+                showSmokeResult('fail', 'Build failed.', true);
+                _buildWasUpdate = false;
+            }
+        }
+    });
+
+    evtSource.onerror = function() {
+        evtSource.close();
+        enableAll();
+    };
+}
+
+function runSmokeTest() {
+    var output = document.getElementById('build-output');
+    document.getElementById('smoke-result').style.display = 'none';
+    disableAll();
+
+    var evtSource = new EventSource('/api/smoke-test-stream');
+
+    evtSource.addEventListener('log', function(e) {
+        appendLogLine(output, e.data);
+        output.scrollTop = output.scrollHeight;
+    });
+
+    evtSource.addEventListener('pass', function(e) {
+        var span = appendLogLine(output, e.data);
+        span.style.fontWeight = '600';
+        span.style.color = 'var(--success)';
+        evtSource.close();
+        enableAll();
+        showSmokeResult('pass', e.data, false);
+        _buildWasUpdate = false;
+    });
+
+    evtSource.addEventListener('fail', function(e) {
+        var span = appendLogLine(output, e.data);
+        span.style.fontWeight = '600';
+        span.style.color = 'var(--danger)';
+        evtSource.close();
+        enableAll();
+        showSmokeResult('fail', e.data, true);
+    });
+
+    evtSource.onerror = function() {
+        evtSource.close();
+        enableAll();
+    };
+}
+
+function showSmokeResult(type, message, showRollback) {
+    var el = document.getElementById('smoke-result');
+    // Clear previous content
+    while (el.firstChild) el.removeChild(el.firstChild);
+
+    el.style.display = 'block';
+    if (type === 'pass') {
+        el.style.background = 'var(--success-subtle)';
+        el.style.border = '1px solid rgba(34,197,94,0.2)';
+        el.style.color = 'var(--success)';
+    } else {
+        el.style.background = 'var(--danger-subtle)';
+        el.style.border = '1px solid rgba(239,68,68,0.2)';
+        el.style.color = 'var(--danger)';
+    }
+
+    var text = document.createTextNode(message);
+    el.appendChild(text);
+
+    if (showRollback && _prevVersion) {
+        var sep = document.createTextNode(' ');
+        el.appendChild(sep);
+        var link = document.createElement('a');
+        link.href = '#';
+        link.textContent = 'Rollback to ' + _prevVersion;
+        link.style.color = 'var(--accent-hover)';
+        link.onclick = function(e) { e.preventDefault(); rollback(_prevVersion); };
+        el.appendChild(link);
+    }
+}
+
+function updateAndBuild(version) {
+    var output = document.getElementById('build-output');
+    document.getElementById('smoke-result').style.display = 'none';
+    disableAll();
+    _buildWasUpdate = true;
+    output.textContent = '';
+    appendLogLine(output, 'Updating Dockerfile to openclaw@' + version + '...');
+
+    var form = new FormData();
+    form.append('version', version);
+
+    fetch('/api/update-openclaw-version', { method: 'POST', body: form })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d.error) {
+                appendLogLine(output, 'Error: ' + d.error);
+                enableAll();
+                _buildWasUpdate = false;
+                return;
+            }
+            appendLogLine(output, 'Dockerfile updated: ' + (d.prev_version || '?') + ' -> ' + d.version);
+            appendLogLine(output, 'Starting no-cache build...');
+            startBuild(true, false);
+        })
+        .catch(function(err) {
+            appendLogLine(output, 'Failed: ' + err);
+            enableAll();
+            _buildWasUpdate = false;
+        });
+}
+
+function rollback(version) {
+    arcaConfirm('Rollback Dockerfile to openclaw@' + version + ' and rebuild?', function () {
+        updateAndBuild(version);
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}skvil-genesis{% endblock %}</title>
+    <link rel="stylesheet" href="/static/dashboard.css?v=6">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <script src="/static/htmx.min.js"></script>
+    <script src="/static/idiomorph-ext.min.js"></script>
+    <script src="/static/sse.js"></script>
+</head>
+
+<body class="{% block body_class %}{% endblock %}">
+    <nav>
+        <a href="/" class="nav-brand">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+            </svg>
+            skvil-genesis
+        </a>
+        <ul class="nav-links">
+            <li><a href="/">Dashboard</a></li>
+            <li><a href="/profiles">Profiles</a></li>
+            <li><a href="/spawn">Spawn</a></li>
+            <li><a href="/build">Build</a></li>
+            <li><a href="/settings">Settings</a></li>
+            {% if request.app.state.dashboard_password %}
+            <li>
+                <form method="post" action="/logout" style="display:inline;margin:0;">
+                    <button type="submit" class="btn btn-sm btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;">Logout</button>
+                </form>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+    {# -- Confirm Modal (replaces native browser confirm) -- #}
+    <div id="arca-confirm" class="confirm-overlay" style="display:none;">
+        <div class="confirm-box">
+            <div class="confirm-msg" id="arca-confirm-msg"></div>
+            <div class="confirm-actions">
+                <button class="btn btn-secondary btn-sm" id="arca-confirm-no">Cancel</button>
+                <button class="btn btn-danger btn-sm" id="arca-confirm-yes">Confirm</button>
+            </div>
+        </div>
+    </div>
+    <script src="/static/dashboard.js?v=6"></script>
+</body>
+
+</html>

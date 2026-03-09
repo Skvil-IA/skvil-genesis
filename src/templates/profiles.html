@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Profiles — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Agent Profiles</h2>
+        <p>{{ profiles|length }} profile{{ "s" if profiles|length != 1 }} available</p>
+    </div>
+    <div>
+        <a href="/profiles/new" class="btn btn-primary">+ Create New Profile</a>
+    </div>
+</div>
+
+{% if base_profile %}
+<div class="section">
+    <details>
+        <summary>Base defaults (_base.yaml)</summary>
+        <div class="card">
+            <div class="card-body">
+                <table class="data-table">
+                    <tbody>
+                        <tr><td><strong>LLM</strong></td><td>{{ base_profile.get('llm', {}).get('provider', '') }} / {{ base_profile.get('llm', {}).get('model', '') }}</td></tr>
+                        <tr><td><strong>Container</strong></td><td>{{ base_profile.get('container', {}).get('memory_limit', '') }} mem, {{ base_profile.get('container', {}).get('cpu_limit', '') }} cpu</td></tr>
+                        <tr><td><strong>Rooms</strong></td><td>{{ base_profile.get('rooms', [])|join(', ') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </details>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header">Profiles</div>
+    <div class="card-body">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>LLM</th>
+                    <th>Rooms</th>
+                    <th>Container</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in profile_data %}
+                <tr>
+                    <td><code>{{ p.type }}</code></td>
+                    <td>{{ p.description }}</td>
+                    <td>{{ p.llm.provider }} / {{ p.llm.model }}</td>
+                    <td>{{ p.rooms|join(', ') }}</td>
+                    <td>{{ p.container.memory_limit }} / {{ p.container.cpu_limit }}cpu</td>
+                    <td>
+                        <div class="btn-group">
+                            <a href="/profiles/{{ p.type }}/edit" class="btn btn-ghost btn-sm">Edit</a>
+                            <a href="/profiles/{{ p.type }}/clone" class="btn btn-ghost btn-sm">Clone</a>
+                            <form method="post" action="/api/profiles/{{ p.type }}/delete" style="display:inline;">
+                                <button type="button" class="btn btn-danger btn-sm"
+                                        onclick="var f=this.closest('form'); arcaConfirm('Delete profile {{ p.type }}?', function(){ f.submit(); })">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login — skvil-genesis</title>
+    <link rel="stylesheet" href="/static/dashboard.css?v=6">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body { display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        .login-box { width: 100%; max-width: 360px; padding: 2rem; }
+        .login-brand { display: flex; align-items: center; gap: 10px; font-size: 1.4rem; font-weight: 700; margin-bottom: 2rem; color: var(--text-primary); }
+        .login-brand svg { color: var(--accent); }
+    </style>
+</head>
+<body>
+    <div class="login-box">
+        <div class="login-brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+            </svg>
+            skvil-genesis
+        </div>
+
+        {% if error %}
+        <div class="flash flash-error" style="margin-bottom: 1rem;">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="/login">
+            <input type="hidden" name="next" value="{{ next }}">
+            <div class="form-group">
+                <label class="form-label" for="password">Dashboard Password</label>
+                <input type="password" id="password" name="password"
+                       placeholder="Enter password" autofocus
+                       style="font-family: 'JetBrains Mono', monospace; font-size: 0.85rem;">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+                Sign in
+            </button>
+        </form>
+    </div>
+</body>
+</html>

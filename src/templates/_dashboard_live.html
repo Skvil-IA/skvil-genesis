@@ -1,0 +1,26 @@
+{% set running = container_statuses.values()|select('equalto', 'running')|list|length %}
+{% set stopped = container_statuses.values()|select('equalto', 'exited')|list|length + container_statuses.values()|select('equalto', 'stopped')|list|length %}
+{% set lost = container_statuses.values()|select('equalto', 'lost')|list|length %}
+
+<div class="stats-row">
+    <div class="stat-card">
+        <div class="stat-value">{{ agents|length }}</div>
+        <div class="stat-label">Total Agents</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--success);">{{ running }}</div>
+        <div class="stat-label">Running</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--danger);">{{ stopped }}</div>
+        <div class="stat-label">Stopped</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--warning);">{{ lost }}</div>
+        <div class="stat-label">Lost</div>
+    </div>
+</div>
+
+<div id="agents-table">
+{% include "_agents_table.html" %}
+</div>

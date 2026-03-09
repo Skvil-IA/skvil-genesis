@@ -1,0 +1,10 @@
+{
+  "id": "mcp-arcaoffice",
+  "name": "ArcaOffice Tools",
+  "description": "Registers ArcaOffice server-side tools (workspace, board, GitHub, project, agent) via MCP HTTP bridge.",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}

@@ -1,0 +1,192 @@
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  notify-start:
+    name: Notify Started
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Notify deploy started
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          python3 << 'PYEOF'
+          import json, subprocess, os
+          repo   = os.environ.get('GITHUB_REPOSITORY', 'Skvil-IA/skvil-genesis')
+          sha    = os.environ.get('GITHUB_SHA', '')
+          run_id = os.environ.get('GITHUB_RUN_ID', '')
+          actor  = os.environ.get('GITHUB_ACTOR', '?')
+          msg    = os.environ['COMMIT_MSG'].split('\n')[0][:100]
+          run_url    = f'https://github.com/{repo}/actions/runs/{run_id}'
+          commit_url = f'https://github.com/{repo}/commit/{sha}'
+          payload = {
+              'embeds': [{
+                  'title': '🚀 Deploy iniciado — skvil-genesis',
+                  'description': f'`{msg}`',
+                  'color': 16098851,
+                  'fields': [
+                      {'name': '✅ CI', 'value': 'Lint + Profiles passaram', 'inline': True},
+                      {'name': 'Commit', 'value': f'[`{sha[:7]}`]({commit_url})', 'inline': True},
+                      {'name': 'Por', 'value': actor, 'inline': True},
+                      {'name': '🔗 Pipeline', 'value': f'[Acompanhar →]({run_url})', 'inline': False},
+                  ],
+                  'footer': {'text': 'genesis.skvil.com'},
+              }]
+          }
+          subprocess.run(['curl', '-sf', '-X', 'POST', os.environ['DISCORD_WEBHOOK'],
+                          '-H', 'Content-Type: application/json',
+                          '-d', json.dumps(payload)])
+          PYEOF
+
+  deploy:
+    name: Deploy to VPS
+    runs-on: [self-hosted, linux, genesis-vps]
+    needs: notify-start
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy
+        id: deploy
+        run: |
+          set -e
+          set -o pipefail
+          DEPLOY_DIR="/opt/skvil-genesis"
+
+          FRESH_CLONE=false
+          if [ ! -d "$DEPLOY_DIR" ]; then
+            echo ">>> Deploy directory not found. Cloning fresh..."
+            if ! mkdir -p "$DEPLOY_DIR" 2>/dev/null; then
+              echo "ERROR: Cannot create $DEPLOY_DIR — run this ONCE on the VPS:"
+              echo "  sudo mkdir -p $DEPLOY_DIR && sudo chown $(id -un):$(id -gn) $DEPLOY_DIR"
+              exit 1
+            fi
+            git clone https://github.com/Skvil-IA/skvil-genesis.git "$DEPLOY_DIR"
+            python3 -m venv "$DEPLOY_DIR/.venv"
+            FRESH_CLONE=true
+          fi
+
+          echo ">>> Pulling latest..."
+          BEFORE=$(git -C "$DEPLOY_DIR" rev-parse HEAD)
+          git -C "$DEPLOY_DIR" pull origin master
+          AFTER=$(git -C "$DEPLOY_DIR" rev-parse HEAD)
+
+          echo ">>> Installing dependencies..."
+          "$DEPLOY_DIR/.venv/bin/pip" install -e "$DEPLOY_DIR" -q
+
+          echo ">>> Checking for docker/ changes ($BEFORE..$AFTER)..."
+          if [ "$FRESH_CLONE" = "true" ]; then
+            DOCKER_CHANGED=true
+            echo "Fresh clone — will rebuild Docker image."
+          elif [ "$BEFORE" = "$AFTER" ]; then
+            DOCKER_CHANGED=false
+          else
+            CHANGED=$(git -C "$DEPLOY_DIR" diff --name-only "$BEFORE" "$AFTER" -- docker/ 2>/dev/null || echo "")
+            if [ -n "$CHANGED" ]; then
+              DOCKER_CHANGED=true
+              echo "Changed files in docker/:"
+              echo "$CHANGED"
+            else
+              DOCKER_CHANGED=false
+            fi
+          fi
+
+          if [ "$DOCKER_CHANGED" = "true" ]; then
+            echo ">>> Rebuilding Docker image..."
+            if ! docker build -t openclaw-agent:latest -f "$DEPLOY_DIR/docker/Dockerfile" "$DEPLOY_DIR"; then
+              echo "ERROR: Docker build failed"
+              exit 1
+            fi
+            echo ">>> Docker image rebuilt successfully."
+          else
+            echo ">>> No docker/ changes — skipping image rebuild."
+          fi
+
+          echo ">>> Restarting service..."
+          sudo systemctl restart skvil-genesis
+          echo ">>> skvil-genesis service restarted."
+
+          echo ">>> Aguardando serviço ficar ativo..."
+          for i in $(seq 1 30); do
+            if curl -sf --max-time 3 http://localhost:8180/ -o /dev/null 2>&1; then
+              echo ">>> Serviço ativo."
+              break
+            fi
+            if [ "$i" = "30" ]; then
+              echo "ERROR: Serviço não ficou ativo após 30s"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "Deploy concluído!"
+
+  notify-result:
+    name: Notify Result
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: always()
+    steps:
+      - name: Notify result
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          python3 << 'PYEOF'
+          import json, subprocess, os
+
+          def emoji(r):
+              return {'success': '✅', 'failure': '❌', 'skipped': '—', 'cancelled': '🚫'}.get(r, '❓')
+
+          deploy = os.environ['DEPLOY_RESULT']
+          repo   = os.environ.get('GITHUB_REPOSITORY', 'Skvil-IA/skvil-genesis')
+          sha    = os.environ.get('GITHUB_SHA', '')
+          run_id = os.environ.get('GITHUB_RUN_ID', '')
+          actor  = os.environ.get('GITHUB_ACTOR', '?')
+          msg    = os.environ['COMMIT_MSG'].split('\n')[0][:100]
+
+          run_url    = f'https://github.com/{repo}/actions/runs/{run_id}'
+          commit_url = f'https://github.com/{repo}/commit/{sha}'
+
+          pipeline = f'CI ✅  Deploy {emoji(deploy)}'
+
+          if deploy == 'success':
+              title = '✅ Deploy concluído — skvil-genesis'
+              color = 3066993
+          else:
+              title = '❌ Deploy falhou — skvil-genesis'
+              color = 15158332
+
+          fields = [
+              {'name': '📋 Pipeline', 'value': pipeline, 'inline': False},
+              {'name': 'Commit', 'value': f'[`{sha[:7]}`]({commit_url})', 'inline': True},
+              {'name': 'Por',    'value': actor, 'inline': True},
+              {'name': '🔗 Logs', 'value': f'[Ver Actions →]({run_url})', 'inline': True},
+          ]
+          if deploy == 'success':
+              fields.append({'name': '🌐 Painel',
+                             'value': '[genesis.skvil.com](https://genesis.skvil.com)',
+                             'inline': False})
+
+          payload = {
+              'embeds': [{
+                  'title': title,
+                  'description': f'`{msg}`',
+                  'color': color,
+                  'fields': fields,
+                  'footer': {'text': 'genesis.skvil.com'},
+              }]
+          }
+          subprocess.run(['curl', '-sf', '-X', 'POST', os.environ['DISCORD_WEBHOOK'],
+                          '-H', 'Content-Type: application/json',
+                          '-d', json.dumps(payload)])
+          PYEOF

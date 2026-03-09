@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+{% block title %}Settings — skvil-genesis{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Settings</h2>
+        <p>API keys and provider configuration</p>
+    </div>
+</div>
+
+{% if saved %}
+<div class="flash flash-success">Settings saved. Changes apply to new agent spawns.</div>
+{% endif %}
+{% if error %}
+<div class="flash flash-error">{{ error }}</div>
+{% endif %}
+
+<form action="/api/settings" method="post" id="settings-form">
+    <div class="card section">
+        <div class="card-header">Anthropic API (Direct)</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Use Claude models directly via Anthropic API. Get your key at
+                <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="anthropic-key">API Key</label>
+                <input type="password" name="anthropic_api_key" id="anthropic-key"
+                       value="{{ settings.get('anthropic_api_key', '') or env.anthropic_api_key }}"
+                       placeholder="sk-ant-api03-...">
+                <span class="form-hint">
+                    {% if settings.get('anthropic_api_key') or env.anthropic_api_key %}
+                    Key configured
+                    {% else %}
+                    Not configured
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">OpenAI API (Direct)</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Use OpenAI models directly via official API. Get your key at
+                <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a>
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="openai-key">API Key</label>
+                <input type="password" name="openai_api_key" id="openai-key"
+                       value="{{ settings.get('openai_api_key', '') or env.openai_api_key }}"
+                       placeholder="sk-proj-...">
+                <span class="form-hint">
+                    {% if settings.get('openai_api_key') or env.openai_api_key %}
+                    Key configured
+                    {% else %}
+                    Not configured
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Z.AI API (GLM)</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Use Z.AI GLM models directly. Get your key at
+                <a href="https://z.ai" target="_blank">z.ai</a>
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="zai-key">API Key</label>
+                <input type="password" name="zai_api_key" id="zai-key"
+                       value="{{ settings.get('zai_api_key', '') or env.zai_api_key }}"
+                       placeholder="your-zai-api-key">
+                <span class="form-hint">
+                    {% if settings.get('zai_api_key') or env.zai_api_key %}
+                    Key configured
+                    {% else %}
+                    Not configured
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Hugging Face Inference</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Access 200+ models (DeepSeek, Llama, Qwen, Mistral, etc.) via Hugging Face router. Get your token at
+                <a href="https://huggingface.co/settings/tokens" target="_blank">huggingface.co/settings/tokens</a>
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="hf-token">API Token</label>
+                <input type="password" name="hf_token" id="hf-token"
+                       value="{{ settings.get('hf_token', '') or env.hf_token }}"
+                       placeholder="hf_...">
+                <span class="form-hint">
+                    {% if settings.get('hf_token') or env.hf_token %}
+                    Token configured
+                    {% else %}
+                    Not configured
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">DeepSeek API</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Use DeepSeek models (V3, R1) directly. Get your key at
+                <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com</a>
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="deepseek-key">API Key</label>
+                <input type="password" name="deepseek_api_key" id="deepseek-key"
+                       value="{{ settings.get('deepseek_api_key', '') or env.deepseek_api_key }}"
+                       placeholder="sk-...">
+                <span class="form-hint">
+                    {% if settings.get('deepseek_api_key') or env.deepseek_api_key %}
+                    Key configured
+                    {% else %}
+                    Not configured
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Arca Gateway</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Local GPU gateway (RTX 4500) — OpenAI-compatible API for local models (Qwen, CodeLlama, etc.)
+            </p>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="arca-gateway-url">Base URL</label>
+                    <input type="text" name="arca_gateway_base_url" id="arca-gateway-url"
+                           value="{{ settings.get('arca_gateway_base_url', '') or env.arca_gateway_base_url }}"
+                           placeholder="http://host.docker.internal:4000">
+                    <span class="form-hint">Current: <code>{{ env.arca_gateway_base_url }}</code></span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="arca-gateway-key">API Key</label>
+                    <input type="password" name="arca_gateway_api_key" id="arca-gateway-key"
+                           value="{{ settings.get('arca_gateway_api_key', '') or env.arca_gateway_api_key }}"
+                           placeholder="sk-...">
+                    <span class="form-hint">
+                        {% if settings.get('arca_gateway_api_key') or env.arca_gateway_api_key %}
+                        Key configured
+                        {% else %}
+                        Not configured
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Web Search (SearXNG)</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Self-hosted metasearch engine. Aggregates Google, Bing, DuckDuckGo results — no API keys needed.
+            </p>
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.875rem;">
+                    <input type="checkbox" name="web_search_enabled" value="true"
+                           {% if env.web_search_enabled %}checked{% endif %}
+                           style="width: auto !important; padding: 0 !important;">
+                    Enable web search for agents
+                </label>
+                <span id="searxng-status" class="badge badge-{{ 'success' if searxng_status == 'running' else 'muted' }}">
+                    SearXNG: {{ searxng_status }}
+                </span>
+            </div>
+            <div class="form-group">
+                <label class="form-label">SearXNG URL</label>
+                <input type="text" name="searxng_url"
+                       value="{{ settings.get('searxng_url', '') or env.searxng_url }}"
+                       placeholder="http://127.0.0.1:8888">
+                <span class="form-hint">Local SearXNG instance URL</span>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="searxngAction('start')">Start SearXNG</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="searxngAction('stop')">Stop SearXNG</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Context7 — Documentation Study</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Agents with <code>study_topics</code> in their profile will fetch documentation
+                from Context7 on first boot and store it in Mem0 memory.
+            </p>
+            <div class="form-group">
+                <label class="form-label">Context7 API Key</label>
+                <input type="password" name="context7_api_key"
+                       value="{{ settings.get('context7_api_key', '') }}"
+                       placeholder="ctx7sk_...">
+                <span class="form-hint">
+                    {% if settings.get('context7_api_key') %}
+                    Key configured
+                    {% else %}
+                    Not configured — get your key at context7.com/dashboard
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Mem0 Memory — Embedder</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Offload embedding requests to a separate service (e.g. CPU-only Ollama instance)
+                to free GPU for LLM inference. Leave empty to use the main Mem0 base URL.
+            </p>
+            <div class="form-group">
+                <label class="form-label" for="mem0-embedder-url">Embedder Base URL</label>
+                <input type="text" name="mem0_embedder_base_url" id="mem0-embedder-url"
+                       value="{{ settings.get('mem0_embedder_base_url', '') or env.mem0_embedder_base_url }}"
+                       placeholder="http://host.docker.internal:11435">
+                <span class="form-hint">
+                    {% if settings.get('mem0_embedder_base_url') or env.mem0_embedder_base_url %}
+                    Embedder: <code>{{ settings.get('mem0_embedder_base_url') or env.mem0_embedder_base_url }}</code>
+                    {% else %}
+                    Using main Mem0 URL: <code>{{ env.mem0_base_url or 'not configured' }}</code>
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Mem0 — Vector Store</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Where Mem0 stores agent memory vectors. <strong>Qdrant</strong> centralizes memories on the server
+                for better management. SQLite stores locally in each container.
+            </p>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Backend</label>
+                    <select name="mem0_vector_store" style="font-size: 0.85rem;">
+                        <option value="qdrant" {% if env.mem0_vector_store == 'qdrant' %}selected{% endif %}>Qdrant (centralized server)</option>
+                        <option value="memory" {% if env.mem0_vector_store != 'qdrant' %}selected{% endif %}>SQLite (local container)</option>
+                    </select>
+                    <span class="form-hint">Current: <strong>{{ env.mem0_vector_store }}</strong></span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Qdrant URL</label>
+                    <input type="text" name="qdrant_url"
+                           value="{{ settings.get('qdrant_url', '') or env.qdrant_url }}"
+                           placeholder="http://localhost:6333">
+                    <span class="form-hint">
+                        {% if env.qdrant_url %}
+                        Active: <code>{{ env.qdrant_url }}</code>
+                        {% else %}
+                        Not configured
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Vertex AI (Google Cloud)</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Google Vertex AI via service account. The credentials file must be a GCP service account JSON
+                with <code>client_email</code> and <code>private_key</code> fields.
+            </p>
+            <div class="form-group">
+                <label class="form-label">Service Account JSON path</label>
+                <input type="text" name="google_credentials"
+                       value="{{ settings.get('google_credentials', '') or env.google_credentials }}"
+                       placeholder="/path/to/service-account.json">
+                <span class="form-hint">
+                    {% if settings.get('google_credentials') or env.google_credentials %}
+                    File: <code>{{ settings.get('google_credentials') or env.google_credentials }}</code>
+                    {% else %}
+                    Not configured — required for Vertex AI
+                    {% endif %}
+                </span>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Project ID</label>
+                    <input type="text" name="vertex_project"
+                           value="{{ settings.get('vertex_project', '') or env.vertex_project }}"
+                           placeholder="my-gcp-project">
+                    <span class="form-hint">Current: <code>{{ env.vertex_project or 'Not configured' }}</code></span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Location</label>
+                    <input type="text" name="vertex_location"
+                           value="{{ settings.get('vertex_location', '') or env.vertex_location }}"
+                           placeholder="us-central1">
+                    <span class="form-hint">Current: <code>{{ env.vertex_location }}</code></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card section">
+        <div class="card-header">Team Preset</div>
+        <div class="card-body">
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0;">
+                Define which agents to spawn when clicking "Spawn Team" on the dashboard.
+                One entry per line: <code>profile:count</code>
+            </p>
+            <div class="form-group">
+                <label class="form-label">Team composition</label>
+                <textarea name="team_preset" rows="6"
+                          placeholder="ceo:1&#10;manager:2&#10;developer:5&#10;qa:2"
+                          style="font-family: 'JetBrains Mono', monospace !important; font-size: 0.8rem !important;">{{ settings.get('team_preset', '') }}</textarea>
+                <span class="form-hint">Available profiles: {{ available_profiles | join(', ') }}</span>
+            </div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save Settings</button>
+</form>
+
+<style>
+    input[type="password"] {
+        font-family: 'JetBrains Mono', monospace !important;
+        font-size: 0.8rem !important;
+    }
+</style>
+<script>
+function searxngAction(action) {
+    fetch('/api/searxng/' + action, { method: 'POST' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var el = document.getElementById('searxng-status');
+            var status = d.status || d.error;
+            el.textContent = 'SearXNG: ' + status;
+            el.className = 'badge badge-' + (status === 'running' || status === 'started' ? 'success' : 'muted');
+        });
+}
+</script>
+{% endblock %}

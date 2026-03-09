@@ -1,0 +1,570 @@
+{% extends "base.html" %}
+{% block title %}Chat — {{ agent.agent_name }}{% endblock %}
+{% block body_class %}chat-body{% endblock %}
+
+{% block content %}
+<style>
+  .chat-body main { padding: 0; height: calc(100vh - 52px); display: flex; flex-direction: column; }
+
+  .chat-layout { display: flex; flex: 1; min-height: 0; }
+
+  /* Sidebar */
+  .chat-sidebar {
+    width: 220px; flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    display: flex; flex-direction: column;
+    padding: 1rem;
+    gap: 1rem;
+  }
+  .chat-sidebar__agent { display: flex; flex-direction: column; gap: 0.35rem; }
+  .chat-sidebar__name { font-weight: 600; font-size: 0.95rem; color: var(--text); }
+  .chat-sidebar__meta { font-size: 0.72rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+  .chat-sidebar__status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
+  .chat-sidebar__actions { margin-top: auto; display: flex; flex-direction: column; gap: 0.5rem; }
+
+  /* Main chat area */
+  .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+  .chat-messages {
+    flex: 1; overflow-y: auto; padding: 1.5rem;
+    display: flex; flex-direction: column; gap: 1.25rem;
+    scroll-behavior: smooth;
+  }
+
+  .msg { display: flex; flex-direction: column; max-width: 80%; gap: 0.3rem; }
+  .msg--user { align-self: flex-end; align-items: flex-end; }
+  .msg--assistant { align-self: flex-start; align-items: flex-start; }
+
+  .msg__bubble {
+    padding: 0.65rem 1rem;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg--user .msg__bubble {
+    background: var(--accent);
+    color: #fff;
+    border-bottom-right-radius: 3px;
+  }
+  .msg--assistant .msg__bubble {
+    background: var(--surface-raised, #2a2a2a);
+    color: var(--text);
+    border-bottom-left-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  .msg--assistant .msg__bubble.streaming { border-color: var(--accent); }
+
+  .msg__meta { font-size: 0.68rem; color: var(--text-muted); padding: 0 0.2rem; }
+
+  /* Tool use indicator */
+  .tool-badge {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    background: var(--surface-raised, #2a2a2a);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 0.4rem;
+  }
+  .tool-badge::before { content: '⚙'; font-style: normal; }
+
+  /* Cursor blink */
+  .cursor { display: inline-block; width: 2px; height: 1em; background: var(--accent); margin-left: 1px; vertical-align: text-bottom; animation: blink 1s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* Thinking spinner */
+  .thinking {
+    display: flex; align-items: center; gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    background: var(--surface-raised, #2a2a2a);
+    border: 1px solid var(--accent);
+    border-radius: 12px; border-bottom-left-radius: 3px;
+    font-size: 0.82rem; color: var(--text-muted);
+  }
+  .thinking__dots span { animation: dot-pulse 1.4s infinite; display: inline-block; }
+  .thinking__dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking__dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dot-pulse { 0%,80%,100%{opacity:0.2} 40%{opacity:1} }
+
+  /* Markdown code blocks */
+  .msg__bubble code {
+    background: rgba(0,0,0,0.3); padding: 0.1em 0.35em; border-radius: 3px;
+    font-family: 'JetBrains Mono', monospace; font-size: 0.85em;
+  }
+  .msg__bubble pre {
+    background: rgba(0,0,0,0.35); padding: 0.75rem 1rem; border-radius: 6px;
+    overflow-x: auto; margin: 0.5rem 0; border: 1px solid var(--border);
+  }
+  .msg__bubble pre code { background: none; padding: 0; }
+
+  /* Input area */
+  .chat-input-area {
+    border-top: 1px solid var(--border);
+    padding: 1rem 1.5rem;
+    display: flex; gap: 0.75rem; align-items: flex-end;
+    background: var(--surface);
+  }
+  .chat-input-wrap { flex: 1; position: relative; }
+  #msg-input {
+    width: 100%; resize: none; min-height: 44px; max-height: 180px;
+    padding: 0.65rem 1rem; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font-size: 0.9rem; font-family: inherit;
+    outline: none; transition: border-color 0.15s;
+    box-sizing: border-box;
+  }
+  #msg-input:focus { border-color: var(--accent); }
+  #msg-input:disabled { opacity: 0.5; cursor: not-allowed; }
+  .chat-hint { font-size: 0.68rem; color: var(--text-muted); margin-top: 0.25rem; }
+
+  #send-btn {
+    height: 44px; padding: 0 1.25rem;
+    border-radius: 10px; border: none;
+    background: var(--accent); color: #fff;
+    font-weight: 600; cursor: pointer; flex-shrink: 0;
+    transition: opacity 0.15s;
+  }
+  #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Error toast */
+  .chat-error {
+    background: rgba(220,50,50,0.15); border: 1px solid var(--danger, #dc3545);
+    color: var(--danger, #dc3545); border-radius: 8px;
+    padding: 0.6rem 1rem; font-size: 0.82rem; align-self: center;
+    max-width: 80%;
+  }
+
+  /* No-gateway warning */
+  .no-gateway {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 1rem; color: var(--text-muted); text-align: center;
+  }
+  .no-gateway h3 { color: var(--text); }
+
+  /* Operator nick */
+  .chat-sidebar__nick { display: flex; flex-direction: column; gap: 0.35rem; }
+  .chat-sidebar__nick label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .chat-sidebar__nick input {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 0.35rem 0.6rem; font-size: 0.8rem; font-family: 'JetBrains Mono', monospace;
+    width: 100%; box-sizing: border-box; outline: none; transition: border-color 0.15s;
+  }
+  .chat-sidebar__nick input:focus { border-color: var(--accent); }
+
+  /* Empty state */
+  .chat-empty {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 0.5rem; color: var(--text-muted); font-size: 0.88rem;
+  }
+  .chat-empty__name { font-size: 1.5rem; font-weight: 700; color: var(--text); }
+</style>
+
+<div class="chat-layout">
+  {# ── Sidebar ── #}
+  <aside class="chat-sidebar">
+    <div class="chat-sidebar__agent">
+      <div class="chat-sidebar__name">{{ agent.agent_name }}</div>
+      <div class="chat-sidebar__meta">{{ agent.agent_id }}</div>
+      <div class="chat-sidebar__meta">{{ agent.llm_provider }}/{{ agent.llm_model }}</div>
+      <div class="chat-sidebar__status">
+        <span class="status-dot status-dot--{{ agent.status }}" id="sidebar-status-dot"></span>
+        <span id="sidebar-status-text">{{ agent.status }}</span>
+      </div>
+      {% if gateway_port %}
+      <div class="chat-sidebar__meta">port {{ gateway_port }}</div>
+      {% endif %}
+    </div>
+
+    <div class="chat-sidebar__nick">
+      <label for="operator-nick">Operador</label>
+      <input id="operator-nick" type="text" placeholder="Seu nick…" maxlength="40" autocomplete="off">
+    </div>
+
+    <div class="chat-sidebar__actions">
+      <a href="/agents/{{ agent.agent_id }}" class="btn btn-sm btn-ghost">Detail</a>
+      <a href="/logs/{{ agent.agent_id }}" class="btn btn-sm btn-ghost">Logs</a>
+      <button class="btn btn-sm btn-secondary" id="clear-btn" onclick="clearHistory()">Clear Chat</button>
+    </div>
+  </aside>
+
+  {# ── Main ── #}
+  <div class="chat-main">
+    {% if not gateway_port %}
+    <div class="no-gateway">
+      <h3>No Gateway Port</h3>
+      <p>Agent <strong>{{ agent.agent_name }}</strong> has no <code>gateway_port</code> configured.<br>
+      Add <code>gateway_port: 18791</code> to its profile and re-spawn.</p>
+      <a href="/profiles/{{ agent.profile_type }}/edit" class="btn btn-primary btn-sm">Edit Profile</a>
+    </div>
+    {% else %}
+    <div class="chat-messages" id="messages">
+      <div class="chat-empty" id="empty-state">
+        <div class="chat-empty__name">{{ agent.agent_name }}</div>
+        <div>Send a message to start a conversation</div>
+      </div>
+    </div>
+
+    <div class="chat-input-area">
+      <div class="chat-input-wrap">
+        <textarea id="msg-input" placeholder="Message {{ agent.agent_name }}…" rows="1"></textarea>
+        <div class="chat-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</div>
+      </div>
+      <button id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if gateway_port %}
+<script>
+const AGENT_ID = {{ agent.agent_id | tojson }};
+const NICK_KEY = 'operator_nick';
+let isStreaming = false;
+
+function getOperatorNick() {
+  return document.getElementById('operator-nick').value.trim() || null;
+}
+
+function operatorLabel() {
+  return getOperatorNick() || 'You';
+}
+
+// ── Helpers ──────────────────────────────────────────────────────
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderMarkdown(text) {
+  // Inline code: `code`
+  text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  // Fenced code blocks
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    `<pre><code>${escapeHtml(code.trim())}</code></pre>`
+  );
+  // Bold **text**
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // Italic *text*
+  text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return text;
+}
+
+function formatTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch { return ''; }
+}
+
+function scrollToBottom() {
+  const el = document.getElementById('messages');
+  el.scrollTop = el.scrollHeight;
+}
+
+// ── Render stored messages ────────────────────────────────────────
+
+function renderHistory(history) {
+  const container = document.getElementById('messages');
+  container.innerHTML = '';
+  if (!history.length) {
+    container.innerHTML = `
+      <div class="chat-empty" id="empty-state">
+        <div class="chat-empty__name">{{ agent.agent_name }}</div>
+        <div>Send a message to start a conversation</div>
+      </div>`;
+    return;
+  }
+  history.forEach(msg => appendMessage(msg.role, msg.content, msg.ts, msg.tools_used));
+  scrollToBottom();
+}
+
+function appendMessage(role, content, ts, toolsUsed) {
+  const emptyState = document.getElementById('empty-state');
+  if (emptyState) emptyState.remove();
+
+  const div = document.createElement('div');
+  div.className = `msg msg--${role}`;
+
+  let toolsHtml = '';
+  if (toolsUsed && toolsUsed.length) {
+    toolsHtml = toolsUsed.map(t => `<div class="tool-badge">${escapeHtml(t)}</div>`).join('');
+  }
+
+  const rendered = renderMarkdown(escapeHtml(content));
+  div.innerHTML = `
+    ${role === 'assistant' && toolsHtml ? `<div class="msg__tools">${toolsHtml}</div>` : ''}
+    <div class="msg__bubble">${rendered}</div>
+    <div class="msg__meta">${role === 'user' ? operatorLabel() : '{{ agent.agent_name }}'} · ${formatTime(ts)}</div>
+  `;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+// ── Streaming message builder ─────────────────────────────────────
+
+function createStreamingBubble() {
+  const emptyState = document.getElementById('empty-state');
+  if (emptyState) emptyState.remove();
+
+  const div = document.createElement('div');
+  div.className = 'msg msg--assistant';
+  div.id = 'streaming-msg';
+  div.innerHTML = `
+    <div class="thinking" id="thinking-indicator">
+      {{ agent.agent_name }} is thinking
+      <span class="thinking__dots"><span>.</span><span>.</span><span>.</span></span>
+    </div>
+    <div class="msg__tools" id="stream-tools"></div>
+    <div class="msg__bubble streaming" id="stream-bubble" style="display:none;"></div>
+    <div class="msg__meta" id="stream-meta">{{ agent.agent_name }}</div>
+  `;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+let _rawContent = '';
+let _toolsUsed = [];
+
+function onStreamToken(content) {
+  const thinking = document.getElementById('thinking-indicator');
+  const bubble = document.getElementById('stream-bubble');
+  if (thinking) thinking.style.display = 'none';
+  if (bubble) {
+    bubble.style.display = '';
+    _rawContent += content;
+    bubble.innerHTML = renderMarkdown(escapeHtml(_rawContent)) + '<span class="cursor"></span>';
+    scrollToBottom();
+  }
+}
+
+function onStreamTool(toolName) {
+  const thinking = document.getElementById('thinking-indicator');
+  const toolsEl = document.getElementById('stream-tools');
+  if (thinking) thinking.innerHTML = `{{ agent.agent_name }} is working… <span class="thinking__dots"><span>.</span><span>.</span><span>.</span></span>`;
+  if (toolsEl && !_toolsUsed.includes(toolName)) {
+    _toolsUsed.push(toolName);
+    const badge = document.createElement('div');
+    badge.className = 'tool-badge';
+    badge.textContent = toolName;
+    toolsEl.appendChild(badge);
+    scrollToBottom();
+  }
+}
+
+function finalizeStreamingBubble(ts) {
+  const streamMsg = document.getElementById('streaming-msg');
+  if (!streamMsg) return;
+  streamMsg.id = '';
+
+  const thinking = document.getElementById('thinking-indicator');
+  if (thinking) thinking.remove();
+
+  const bubble = document.getElementById('stream-bubble');
+  if (bubble) {
+    // Remove cursor
+    const cursor = bubble.querySelector('.cursor');
+    if (cursor) cursor.remove();
+    bubble.classList.remove('streaming');
+    if (!_rawContent) {
+      bubble.style.display = '';
+      bubble.innerHTML = '<em style="color:var(--text-muted)">No response</em>';
+    }
+  }
+
+  const meta = document.getElementById('stream-meta');
+  if (meta) meta.textContent = `{{ agent.agent_name }} · ${formatTime(ts)}`;
+}
+
+function showStreamError(message) {
+  const streamMsg = document.getElementById('streaming-msg');
+  if (streamMsg) streamMsg.remove();
+
+  const div = document.createElement('div');
+  div.className = 'chat-error';
+  div.textContent = message;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+}
+
+// ── Send message ──────────────────────────────────────────────────
+
+async function sendMessage() {
+  if (isStreaming) return;
+
+  const input = document.getElementById('msg-input');
+  const content = input.value.trim();
+  if (!content) return;
+
+  isStreaming = true;
+  setInputEnabled(false);
+  input.value = '';
+  autoResize(input);
+
+  // Show user message immediately
+  appendMessage('user', content, new Date().toISOString(), null);
+
+  // Reset stream state
+  _rawContent = '';
+  _toolsUsed = [];
+  createStreamingBubble();
+
+  try {
+    const nick = getOperatorNick();
+    const response = await fetch(`/api/chat/${AGENT_ID}/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, operator_nick: nick }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: response.statusText }));
+      showStreamError(err.error || 'Request failed');
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let streamDone = false;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done || streamDone) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const raw = line.slice(6).trim();
+        if (raw === '[DONE]') {
+          finalizeStreamingBubble(new Date().toISOString());
+          streamDone = true;
+          break;
+        }
+        try {
+          const evt = JSON.parse(raw);
+          if (evt.type === 'token') onStreamToken(evt.content);
+          else if (evt.type === 'tool_start') onStreamTool(evt.tool);
+          else if (evt.type === 'finish') {
+            finalizeStreamingBubble(new Date().toISOString());
+            streamDone = true;
+            break;
+          }
+          else if (evt.type === 'error') {
+            showStreamError(evt.message);
+            streamDone = true;
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (err) {
+    showStreamError('Connection error: ' + err.message);
+  } finally {
+    // Sync lastCount with what the server has saved
+    // +1 for user message (always saved before stream starts)
+    // +1 for assistant response (if any content was streamed)
+    lastCount += 1; // user message
+    if (_rawContent) lastCount += 1; // assistant response
+    isStreaming = false;
+    setInputEnabled(true);
+    input.focus();
+  }
+}
+
+// ── Clear history ─────────────────────────────────────────────────
+
+async function clearHistory() {
+  if (isStreaming) return;
+  if (!confirm('Clear all chat history with {{ agent.agent_name }}?')) return;
+  await fetch(`/api/chat/${AGENT_ID}/clear`, { method: 'POST' });
+  renderHistory([]);
+  lastCount = 0;
+}
+
+// ── Input UX ─────────────────────────────────────────────────────
+
+function setInputEnabled(enabled) {
+  document.getElementById('msg-input').disabled = !enabled;
+  document.getElementById('send-btn').disabled = !enabled;
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+}
+
+document.getElementById('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+document.getElementById('msg-input').addEventListener('input', e => autoResize(e.target));
+
+// ── Init: load history ────────────────────────────────────────────
+
+// Restore operator nick from localStorage
+const _savedNick = localStorage.getItem(NICK_KEY);
+if (_savedNick) document.getElementById('operator-nick').value = _savedNick;
+document.getElementById('operator-nick').addEventListener('input', e => {
+  const v = e.target.value.trim();
+  if (v) localStorage.setItem(NICK_KEY, v);
+  else localStorage.removeItem(NICK_KEY);
+});
+
+// ── Polling: offset-based incremental fetch ───────────────────────
+let lastCount = 0;
+let pollTimer = null;
+
+async function pollMessages() {
+  if (isStreaming) return;
+  try {
+    const resp = await fetch(`/api/chat-history/${AGENT_ID}?offset=${lastCount}`);
+    const data = await resp.json(); // { messages: [...], total: N }
+
+    if (data.total < lastCount) {
+      // History was cleared externally — full re-render
+      const full = await fetch(`/api/chat-history/${AGENT_ID}`).then(r => r.json());
+      renderHistory(full.messages);
+      lastCount = full.total;
+      return;
+    }
+
+    if (lastCount === 0 && data.total > 0) {
+      // Initial load — full render
+      renderHistory(data.messages);
+      lastCount = data.total;
+      return;
+    }
+
+    if (data.messages.length > 0) {
+      // Incremental: append only truly new messages
+      // During streaming, the DOM may have messages not yet saved to server,
+      // so we count DOM msgs vs lastCount to skip already-rendered ones.
+      const domCount = document.getElementById('messages').querySelectorAll('.msg').length;
+      const alreadyRendered = domCount - lastCount;
+      const newMsgs = data.messages.slice(Math.max(0, alreadyRendered));
+      newMsgs.forEach(msg => appendMessage(msg.role, msg.content, msg.ts, msg.tools_used));
+      lastCount = data.total;
+    }
+  } catch (e) { /* silent */ }
+}
+
+// Init: load full history, then start polling
+pollMessages();
+pollTimer = setInterval(pollMessages, 5000);
+</script>
+{% endif %}
+{% endblock %}

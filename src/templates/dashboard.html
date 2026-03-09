@@ -1,0 +1,688 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — skvil-genesis{% endblock %}
+{% block body_class %}dashboard-wide{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2>Agent Dashboard</h2>
+        <p>{{ agents|length }} agent{{ "s" if agents|length != 1 }} spawned</p>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center;">
+        {% if agents|length > 0 %}
+        <div class="btn-group">
+            <button type="button" class="btn btn-secondary" id="start-all-btn" onclick="startAll()"
+                title="Start ALL stopped agents">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                Start All
+            </button>
+            <button type="button" class="btn btn-secondary" id="stop-all-btn" onclick="stopAll()"
+                title="Stop ALL running agents">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                </svg>
+                Stop All
+            </button>
+            <button type="button" class="btn btn-danger" id="destroy-all-btn" onclick="destroyAll()"
+                title="Destroy ALL agents (stop + remove containers)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                </svg>
+                Destroy All
+            </button>
+        </div>
+        <div style="width: 1px; height: 24px; background: var(--border); margin: 0 4px;"></div>
+        {% endif %}
+        <button type="button" class="btn btn-secondary" id="spawn-team-btn" onclick="spawnTeam()"
+            title="Spawn all agents defined in Settings > Team Preset">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            Spawn Team
+        </button>
+        <a href="/spawn" class="btn btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Spawn Agent
+        </a>
+    </div>
+</div>
+
+{% if flash %}
+<div class="flash flash-{{ flash_type|default('success') }}">{{ flash }}</div>
+{% endif %}
+
+<div id="agents-live" hx-get="/partial/dashboard" hx-trigger="every 3s" hx-swap="morph:innerHTML" hx-ext="morph">
+    {% include "_dashboard_live.html" %}
+</div>
+<div id="spawn-team-toast"
+    style="display:none; position:fixed; bottom:24px; right:24px; z-index:1000; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:16px 20px; min-width:280px; max-width:420px; box-shadow:0 8px 32px rgba(0,0,0,0.5);">
+    <div id="spawn-team-toast-content" style="font-size:0.85rem; color:var(--text-secondary);"></div>
+</div>
+<script>
+    function startAll() {
+        var btn = document.getElementById('start-all-btn');
+        btn.disabled = true;
+        btn.textContent = 'Starting...';
+        fetch('/api/start-all', { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.error) {
+                    alert('Error: ' + d.error);
+                } else {
+                    btn.textContent = 'Started ' + d.started + '/' + d.total;
+                    setTimeout(function () { location.reload(); }, 1500);
+                }
+            })
+            .catch(function () { alert('Request failed'); })
+            .finally(function () { btn.disabled = false; });
+    }
+
+    function stopAll() {
+        arcaConfirm('STOP ALL AGENTS?\n\nThis will immediately stop every running agent container.', function () {
+            var btn = document.getElementById('stop-all-btn');
+            btn.disabled = true;
+            btn.textContent = 'Stopping...';
+            fetch('/api/stop-all', { method: 'POST' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.error) {
+                        alert('Error: ' + d.error);
+                    } else {
+                        btn.textContent = 'Stopped ' + d.stopped + '/' + d.total;
+                        setTimeout(function () { location.reload(); }, 1500);
+                    }
+                })
+                .catch(function () { alert('Request failed'); })
+                .finally(function () { btn.disabled = false; });
+        });
+    }
+
+    function destroyAll() {
+        arcaConfirm('DESTROY ALL AGENTS?\n\nThis will stop all containers and clear all state.\n\nThis action cannot be undone.', function () {
+            var btn = document.getElementById('destroy-all-btn');
+            btn.disabled = true;
+            btn.textContent = 'Destroying...';
+            fetch('/api/destroy-all', { method: 'POST' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.error) {
+                        alert('Error: ' + d.error);
+                    } else {
+                        btn.textContent = 'Destroyed ' + d.destroyed + '/' + d.total;
+                        setTimeout(function () { location.reload(); }, 1500);
+                    }
+                })
+                .catch(function () { alert('Request failed'); })
+                .finally(function () { btn.disabled = false; });
+        });
+    }
+
+    /* ── Mini-Chat Inline ── */
+    var MiniChat = (function () {
+        function MiniChat(agentId, agentName, panel) {
+            this.agentId = agentId;
+            this.agentName = agentName;
+            this.panel = panel;
+            this.lastCount = 0;
+            this.pollTimer = null;
+            this.streaming = false;
+            this.streamBubble = null;
+            this.toolsUsed = [];
+            this._buildDOM();
+            this._loadHistory();
+            this._startPolling();
+        }
+
+        MiniChat.prototype._buildDOM = function () {
+            this.panel.innerHTML = '';
+            // Header
+            var header = document.createElement('div');
+            header.className = 'mc-header';
+            header.innerHTML =
+                '<span class="mc-header__title">' + this._esc(this.agentName) + '</span>' +
+                '<div class="mc-header__actions">' +
+                '<a href="/chat/' + this.agentId + '" class="mc-header__btn" title="Open full chat">&#x26F6;</a>' +
+                '<button type="button" class="mc-header__btn mc-close-btn" title="Close">&times;</button>' +
+                '</div>';
+            this.panel.appendChild(header);
+
+            var self = this;
+            header.querySelector('.mc-close-btn').addEventListener('click', function () {
+                if (window._mcManager) window._mcManager.toggle(self.agentId);
+            });
+
+            // Messages area
+            this.messagesEl = document.createElement('div');
+            this.messagesEl.className = 'mc-messages';
+            this.messagesEl.innerHTML = '<div class="mc-empty">No messages yet</div>';
+            this.panel.appendChild(this.messagesEl);
+
+            // Input area
+            var inputArea = document.createElement('div');
+            inputArea.className = 'mc-input-area';
+            this.inputEl = document.createElement('input');
+            this.inputEl.id = 'mc-input-' + this.agentId;
+            this.inputEl.type = 'text';
+            this.inputEl.placeholder = 'Type a message...';
+            this.sendBtn = document.createElement('button');
+            this.sendBtn.textContent = 'Send';
+            inputArea.appendChild(this.inputEl);
+            inputArea.appendChild(this.sendBtn);
+            this.panel.appendChild(inputArea);
+
+            this.sendBtn.addEventListener('click', function () { self.send(); });
+            this.inputEl.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); self.send(); }
+            });
+        };
+
+        MiniChat.prototype._esc = function (s) {
+            var d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        };
+
+        MiniChat.prototype._formatContent = function (text) {
+            if (!text) return '';
+            var s = this._esc(text);
+            // code blocks
+            s = s.replace(/```([\s\S]*?)```/g, '<code style="display:block;background:rgba(0,0,0,0.3);padding:4px 6px;border-radius:4px;font-size:0.72rem;margin:2px 0;white-space:pre-wrap;">$1</code>');
+            // inline code
+            s = s.replace(/`([^`]+)`/g, '<code style="background:rgba(255,255,255,0.06);padding:1px 4px;border-radius:3px;font-size:0.72rem;">$1</code>');
+            // bold
+            s = s.replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--text-primary);">$1</strong>');
+            // italic
+            s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
+            return s;
+        };
+
+        MiniChat.prototype._renderMsg = function (msg) {
+            var div = document.createElement('div');
+            div.className = 'mc-msg mc-msg--' + msg.role;
+            var bubble = document.createElement('div');
+            bubble.className = 'mc-bubble';
+            bubble.innerHTML = this._formatContent(msg.content);
+            div.appendChild(bubble);
+            if (msg.ts) {
+                var meta = document.createElement('div');
+                meta.className = 'mc-meta';
+                try {
+                    var d = new Date(msg.ts);
+                    meta.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                } catch (_) {
+                    meta.textContent = '';
+                }
+                div.appendChild(meta);
+            }
+            if (msg.tools_used && msg.tools_used.length > 0) {
+                var tools = document.createElement('div');
+                tools.className = 'mc-tools';
+                msg.tools_used.forEach(function (t) {
+                    var badge = document.createElement('span');
+                    badge.className = 'mc-tool-badge';
+                    badge.textContent = t;
+                    tools.appendChild(badge);
+                });
+                div.appendChild(tools);
+            }
+            return div;
+        };
+
+        MiniChat.prototype._isNearBottom = function () {
+            var el = this.messagesEl;
+            return (el.scrollHeight - el.scrollTop - el.clientHeight) < 40;
+        };
+
+        MiniChat.prototype._scrollBottom = function (force) {
+            if (force || this._isNearBottom()) {
+                this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
+            }
+        };
+
+        MiniChat.prototype._clearEmpty = function () {
+            var emp = this.messagesEl.querySelector('.mc-empty');
+            if (emp) emp.remove();
+        };
+
+        MiniChat.prototype._loadHistory = function () {
+            var self = this;
+            fetch('/api/chat-history/' + this.agentId + '?offset=0')
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.messages && data.messages.length > 0) {
+                        self._clearEmpty();
+                        data.messages.forEach(function (m) {
+                            self.messagesEl.appendChild(self._renderMsg(m));
+                        });
+                        self.lastCount = data.total;
+                        self._scrollBottom(true);
+                    }
+                })
+                .catch(function () { /* silent */ });
+        };
+
+        MiniChat.prototype._startPolling = function () {
+            var self = this;
+            this.pollTimer = setInterval(function () {
+                if (self.streaming) return;
+                fetch('/api/chat-history/' + self.agentId + '?offset=' + self.lastCount)
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (data.total < self.lastCount) {
+                            // history was cleared externally
+                            self.messagesEl.innerHTML = '<div class="mc-empty">No messages yet</div>';
+                            self.lastCount = 0;
+                            return;
+                        }
+                        if (data.messages && data.messages.length > 0) {
+                            self._clearEmpty();
+                            data.messages.forEach(function (m) {
+                                self.messagesEl.appendChild(self._renderMsg(m));
+                            });
+                            self.lastCount = data.total;
+                            self._scrollBottom();
+                        }
+                    })
+                    .catch(function () { /* silent */ });
+            }, 5000);
+        };
+
+        MiniChat.prototype.send = function () {
+            var content = this.inputEl.value.trim();
+            if (!content || this.streaming) return;
+            this.inputEl.value = '';
+
+            var self = this;
+            this.streaming = true;
+            this.sendBtn.disabled = true;
+            this.toolsUsed = [];
+
+            // render user bubble
+            this._clearEmpty();
+            this.messagesEl.appendChild(this._renderMsg({
+                role: 'user', content: content, ts: new Date().toISOString()
+            }));
+            this._scrollBottom(true);
+
+            // thinking indicator
+            var thinkDiv = document.createElement('div');
+            thinkDiv.className = 'mc-msg mc-msg--assistant';
+            var thinkBubble = document.createElement('div');
+            thinkBubble.className = 'mc-thinking';
+            thinkDiv.appendChild(thinkBubble);
+            this.messagesEl.appendChild(thinkDiv);
+            this._scrollBottom(true);
+
+            var operatorNick = '';
+            try { operatorNick = localStorage.getItem('operator_nick') || ''; } catch (_) {}
+
+            fetch('/api/chat/' + this.agentId + '/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: content, operator_nick: operatorNick })
+            }).then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+
+                // replace thinking with streaming bubble
+                thinkDiv.remove();
+                var msgDiv = document.createElement('div');
+                msgDiv.className = 'mc-msg mc-msg--assistant';
+                self.streamBubble = document.createElement('div');
+                self.streamBubble.className = 'mc-bubble mc-cursor';
+                self.streamBubble.textContent = '';
+                msgDiv.appendChild(self.streamBubble);
+                self._streamMsgDiv = msgDiv;
+                self.messagesEl.appendChild(msgDiv);
+                self._scrollBottom(true);
+
+                var reader = response.body.getReader();
+                var decoder = new TextDecoder();
+                var buffer = '';
+                var streamDone = false;
+
+                function pump() {
+                    return reader.read().then(function (result) {
+                        if (result.done || streamDone) {
+                            self._finalizeStream();
+                            return;
+                        }
+                        buffer += decoder.decode(result.value, { stream: true });
+                        var lines = buffer.split('\n');
+                        buffer = lines.pop();
+
+                        for (var i = 0; i < lines.length; i++) {
+                            var line = lines[i];
+                            if (!line.startsWith('data: ')) continue;
+                            var raw = line.slice(6).trim();
+                            if (raw === '[DONE]') { streamDone = true; break; }
+                            try {
+                                var evt = JSON.parse(raw);
+                                if (evt.type === 'token' && evt.content) {
+                                    self.streamBubble.innerHTML = self._formatContent(
+                                        (self._streamText || '') + evt.content
+                                    );
+                                    self._streamText = (self._streamText || '') + evt.content;
+                                    self.streamBubble.classList.add('mc-cursor');
+                                    self._scrollBottom();
+                                } else if (evt.type === 'tool_start' && evt.tool) {
+                                    if (self.toolsUsed.indexOf(evt.tool) === -1) {
+                                        self.toolsUsed.push(evt.tool);
+                                    }
+                                } else if (evt.type === 'error') {
+                                    self.streamBubble.textContent = evt.message || 'Error';
+                                    self._streamMsgDiv.classList.add('mc-error');
+                                    streamDone = true;
+                                    break;
+                                }
+                            } catch (_) {}
+                        }
+
+                        if (streamDone) {
+                            self._finalizeStream();
+                            return;
+                        }
+                        return pump();
+                    });
+                }
+
+                return pump();
+            }).catch(function (err) {
+                thinkDiv.remove();
+                self._clearEmpty();
+                var errDiv = document.createElement('div');
+                errDiv.className = 'mc-msg mc-msg--assistant mc-error';
+                var errBubble = document.createElement('div');
+                errBubble.className = 'mc-bubble';
+                errBubble.textContent = 'Connection error: ' + err.message;
+                errDiv.appendChild(errBubble);
+                self.messagesEl.appendChild(errDiv);
+                self._scrollBottom();
+                self.streaming = false;
+                self.sendBtn.disabled = false;
+            });
+        };
+
+        MiniChat.prototype._finalizeStream = function () {
+            if (this.streamBubble) {
+                this.streamBubble.classList.remove('mc-cursor');
+            }
+            // add timestamp
+            if (this._streamMsgDiv) {
+                var meta = document.createElement('div');
+                meta.className = 'mc-meta';
+                meta.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                this._streamMsgDiv.appendChild(meta);
+                // add tool badges
+                if (this.toolsUsed.length > 0) {
+                    var tools = document.createElement('div');
+                    tools.className = 'mc-tools';
+                    this.toolsUsed.forEach(function (t) {
+                        var badge = document.createElement('span');
+                        badge.className = 'mc-tool-badge';
+                        badge.textContent = t;
+                        tools.appendChild(badge);
+                    });
+                    this._streamMsgDiv.appendChild(tools);
+                }
+            }
+            this.streaming = false;
+            this.sendBtn.disabled = false;
+            this.streamBubble = null;
+            this._streamMsgDiv = null;
+            this._streamText = '';
+            this.toolsUsed = [];
+            this.lastCount += 2; // user + assistant added server-side
+            this._scrollBottom();
+        };
+
+        MiniChat.prototype.destroy = function () {
+            if (this.pollTimer) clearInterval(this.pollTimer);
+            this.pollTimer = null;
+            this.panel.innerHTML = '';
+            this.panel.classList.remove('mc-open');
+        };
+
+        return MiniChat;
+    })();
+
+    var MiniChatManager = (function () {
+        function MiniChatManager() {
+            this.chats = {}; // agentId -> MiniChat instance
+            this._loadExpanded();
+            this._bindEvents();
+            this._restoreChats();
+        }
+
+        MiniChatManager.prototype._loadExpanded = function () {
+            try {
+                this._expanded = JSON.parse(localStorage.getItem('mini_chat_expanded') || '[]');
+            } catch (_) {
+                this._expanded = [];
+            }
+        };
+
+        MiniChatManager.prototype._saveExpanded = function () {
+            try {
+                localStorage.setItem('mini_chat_expanded', JSON.stringify(this._expanded));
+            } catch (_) {}
+        };
+
+        MiniChatManager.prototype._bindEvents = function () {
+            var self = this;
+            var _savedFocus = null;
+            var _savedPanels = []; // panels detached before morph
+
+            // hidden holder lives outside the morph zone
+            var holder = document.createElement('div');
+            holder.id = 'mc-temp-holder';
+            holder.style.display = 'none';
+            document.body.appendChild(holder);
+
+            // delegate click on toggle buttons (they get re-rendered by morph)
+            document.addEventListener('click', function (e) {
+                var btn = e.target.closest('.mini-chat-toggle');
+                if (btn) {
+                    var agentId = btn.getAttribute('data-agent-id');
+                    if (agentId) self.toggle(agentId);
+                }
+            });
+
+            // BEFORE morph: detach open panels + save focus
+            document.body.addEventListener('htmx:beforeSwap', function (e) {
+                if (!(e.detail && e.detail.target && e.detail.target.id === 'agents-live')) return;
+
+                // save focus state
+                var el = document.activeElement;
+                if (el && el.closest && el.closest('.mc-panel')) {
+                    _savedFocus = {
+                        id: el.id,
+                        selStart: el.selectionStart,
+                        selEnd: el.selectionEnd,
+                        value: el.value || ''
+                    };
+                } else {
+                    _savedFocus = null;
+                }
+
+                // detach all open panels to the safe holder
+                _savedPanels = [];
+                document.querySelectorAll('.mc-panel.mc-open').forEach(function (panel) {
+                    var scrollTop = null;
+                    var msgs = panel.querySelector('.mc-messages');
+                    if (msgs) scrollTop = msgs.scrollTop;
+                    _savedPanels.push({ panel: panel, scrollTop: scrollTop });
+                    holder.appendChild(panel);
+                });
+            });
+
+            // AFTER morph: reattach panels + restore focus
+            document.body.addEventListener('htmx:afterSwap', function (e) {
+                if (!(e.detail && e.detail.target && e.detail.target.id === 'agents-live')) return;
+
+                // reattach saved panels — replace the empty placeholders the server rendered
+                _savedPanels.forEach(function (item) {
+                    var placeholder = document.getElementById(item.panel.id);
+                    if (placeholder && placeholder.parentNode) {
+                        placeholder.parentNode.replaceChild(item.panel, placeholder);
+                    }
+                    // restore scroll position
+                    if (item.scrollTop != null) {
+                        var msgs = item.panel.querySelector('.mc-messages');
+                        if (msgs) msgs.scrollTop = item.scrollTop;
+                    }
+                });
+                _savedPanels = [];
+
+                self._syncWithCards();
+                self._syncToggleButtons();
+
+                // restore focus + cursor
+                if (_savedFocus && _savedFocus.id) {
+                    var el = document.getElementById(_savedFocus.id);
+                    if (el) {
+                        el.focus();
+                        if (_savedFocus.value && !el.value) el.value = _savedFocus.value;
+                        if (typeof el.setSelectionRange === 'function' &&
+                            _savedFocus.selStart != null) {
+                            el.setSelectionRange(_savedFocus.selStart, _savedFocus.selEnd);
+                        }
+                    }
+                    _savedFocus = null;
+                }
+            });
+        };
+
+        MiniChatManager.prototype.toggle = function (agentId) {
+            if (this.chats[agentId]) {
+                // close
+                this.chats[agentId].destroy();
+                delete this.chats[agentId];
+                this._expanded = this._expanded.filter(function (id) { return id !== agentId; });
+            } else {
+                // open
+                this._openChat(agentId);
+                if (this._expanded.indexOf(agentId) === -1) {
+                    this._expanded.push(agentId);
+                }
+            }
+            this._saveExpanded();
+            this._syncToggleButtons();
+        };
+
+        MiniChatManager.prototype._openChat = function (agentId) {
+            var panel = document.getElementById('mc-' + agentId);
+            if (!panel) return;
+            var card = panel.closest('.agent-card');
+            var name = card ? (card.getAttribute('data-agent-name') || agentId) : agentId;
+            panel.classList.add('mc-open');
+            this.chats[agentId] = new MiniChat(agentId, name, panel);
+        };
+
+        MiniChatManager.prototype._syncToggleButtons = function () {
+            var btns = document.querySelectorAll('.mini-chat-toggle');
+            var self = this;
+            btns.forEach(function (btn) {
+                var agentId = btn.getAttribute('data-agent-id');
+                if (self.chats[agentId]) {
+                    btn.classList.add('mc-active');
+                    btn.textContent = 'Close Chat';
+                } else {
+                    btn.classList.remove('mc-active');
+                    btn.textContent = 'Chat';
+                }
+            });
+        };
+
+        MiniChatManager.prototype._syncWithCards = function () {
+            var self = this;
+            // remove chats whose cards no longer exist
+            Object.keys(this.chats).forEach(function (agentId) {
+                if (!document.getElementById('card-' + agentId)) {
+                    self.chats[agentId].destroy();
+                    delete self.chats[agentId];
+                    self._expanded = self._expanded.filter(function (id) { return id !== agentId; });
+                }
+            });
+            // restore chats that should be open
+            this._expanded.forEach(function (agentId) {
+                if (!self.chats[agentId] && document.getElementById('mc-' + agentId)) {
+                    self._openChat(agentId);
+                }
+            });
+            this._saveExpanded();
+            this._syncToggleButtons();
+        };
+
+        MiniChatManager.prototype._restoreChats = function () {
+            var self = this;
+            this._expanded.forEach(function (agentId) {
+                if (document.getElementById('mc-' + agentId)) {
+                    self._openChat(agentId);
+                }
+            });
+            this._syncToggleButtons();
+        };
+
+        return MiniChatManager;
+    })();
+
+    // Initialize manager
+    window._mcManager = new MiniChatManager();
+
+    function spawnTeam() {
+        var btn = document.getElementById('spawn-team-btn');
+        var toast = document.getElementById('spawn-team-toast');
+        var content = document.getElementById('spawn-team-toast-content');
+        btn.disabled = true;
+        btn.textContent = 'Spawning...';
+        toast.style.display = 'block';
+        content.textContent = 'Starting team spawn...';
+        fetch('/api/team/spawn', { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                content.textContent = '';
+                if (d.error) {
+                    var errSpan = document.createElement('span');
+                    errSpan.style.color = 'var(--danger)';
+                    errSpan.textContent = d.error;
+                    content.appendChild(errSpan);
+                } else {
+                    var header = document.createElement('div');
+                    header.style.cssText = 'font-weight:600;color:var(--text-primary);margin-bottom:8px;';
+                    header.textContent = d.summary;
+                    content.appendChild(header);
+                    (d.spawned || []).forEach(function (s) {
+                        var line = document.createElement('div');
+                        line.textContent = '\u2713 ' + s.name + ' (' + s.type + ')';
+                        line.style.color = 'var(--success)';
+                        content.appendChild(line);
+                    });
+                    (d.errors || []).forEach(function (e) {
+                        var line = document.createElement('div');
+                        line.textContent = '\u2717 ' + e.type + ': ' + e.error;
+                        line.style.color = 'var(--danger)';
+                        content.appendChild(line);
+                    });
+                }
+                setTimeout(function () { toast.style.display = 'none'; }, 8000);
+            })
+            .catch(function () {
+                content.textContent = 'Request failed';
+                content.style.color = 'var(--danger)';
+                setTimeout(function () { toast.style.display = 'none'; }, 5000);
+            })
+            .finally(function () {
+                btn.disabled = false;
+                btn.textContent = 'Spawn Team';
+            });
+    }
+</script>
+{% endblock %}

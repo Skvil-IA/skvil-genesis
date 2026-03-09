@@ -1,0 +1,313 @@
+{% macro fmt_tokens(n) %}{% if n >= 1000000 %}{{ "%.1f"|format(n / 1000000) }}M{% elif n >= 1000 %}{{ "%.1f"|format(n /
+1000) }}K{% else %}{{ n }}{% endif %}{% endmacro %}
+{% macro fmt_bytes(n) %}{% if n >= 1073741824 %}{{ "%.1f"|format(n / 1073741824) }}GB{% elif n >= 1048576 %}{{
+"%.1f"|format(n / 1048576) }}MB{% elif n >= 1024 %}{{ "%.1f"|format(n / 1024) }}KB{% else %}{{ n }}B{% endif %}{%
+endmacro %}
+{% macro fmt_uptime(s) %}{% if s >= 86400 %}{{ (s // 86400) }}d{{ (s % 86400 // 3600) }}h{% elif s >= 3600 %}{{ (s //
+3600) }}h{{ (s % 3600 // 60) }}m{% elif s >= 60 %}{{ (s // 60) }}m{{ (s % 60) }}s{% else %}{{ s }}s{% endif %}{%
+endmacro %}
+{% macro fmt_latency(ms) %}{% if ms >= 1000 %}{{ "%.1f"|format(ms / 1000) }}s{% elif ms > 0 %}{{ ms|int }}ms{% else %}
+<1ms{% endif %}{% endmacro %} {% if agents %} <div class="agent-grid">
+    {% for agent in agents %}
+    {% set status = container_statuses.get(agent.container_name, "unknown") %}
+    {% set u = usage_map.get(agent.agent_id) if usage_map is defined else None %}
+    {% set t = telemetry_map[agent.agent_id] if telemetry_map is defined and agent.agent_id in telemetry_map else None
+    %}
+    <div class="agent-card agent-card--{{ status }}"
+         id="card-{{ agent.agent_id }}"
+         data-agent-id="{{ agent.agent_id }}"
+         data-agent-name="{{ agent.agent_name }}"
+         data-gateway-port="{{ agent.gateway_port or '' }}"
+         style="animation: card-enter 0.3s ease-out both;">
+        {# ── Header ── #}
+        <div class="agent-card__header">
+            <div class="agent-card__title">
+                <span class="status-dot status-dot--{{ status }}" title="{{ status }}"></span>
+                <span class="agent-card__name">{{ agent.agent_name }}</span>
+                {% if status == "running" and t %}
+                <span class="mood-chip mood-chip--{{ t.mood }}" title="{{ t.mood }}">{{ t.mood_emoji }}</span>
+                {% endif %}
+            </div>
+            <span class="type-badge">{{ agent.profile_type }}</span>
+        </div>
+
+        {# ── Meta ── #}
+        <div class="agent-card__meta">
+            <code>{{ agent.agent_id }}</code>
+            {% if t and t.llm_model %}
+            <code style="font-size: 0.72em; color: var(--text-muted);">{{ t.llm_provider }}/{{ t.llm_model }}{% if t.llm_model != agent.llm_model %} *{% endif %}</code>
+            {% else %}
+            <code style="font-size: 0.72em; color: var(--text-muted);">{{ agent.llm_provider }}/{{ agent.llm_model }}</code>
+            {% endif %}
+        </div>
+
+        {# ── Activity Status (always rendered for running) ── #}
+        {% if status == "running" %}
+        {% if t and t.activity_status %}
+        {% set act = t.activity_status %}
+        <div class="agent-card__activity agent-card__activity--{{ act }}">
+            <span class="activity-icon activity-icon--{{ act }}"></span>
+            <div class="activity-text">
+                <span class="activity-label">{{ act }}{% if t.activity_eta %} <span class="activity-eta">{{ t.activity_eta }}</span>{% endif %}</span>
+                {% if t.activity_detail %}
+                <span class="activity-detail">{{ t.activity_detail }}</span>
+                {% endif %}
+            </div>
+        </div>
+        {% elif t and t.online %}
+        <div class="agent-card__activity agent-card__activity--idle">
+            <span class="activity-icon activity-icon--idle"></span>
+            <div class="activity-text">
+                <span class="activity-label">idle</span>
+                <span class="activity-detail">Connected</span>
+            </div>
+        </div>
+        {% else %}
+        <div class="agent-card__activity agent-card__activity--booting">
+            <span class="activity-icon activity-icon--booting"></span>
+            <div class="activity-text">
+                <span class="activity-label">connecting</span>
+                <span class="activity-detail">Awaiting telemetry...</span>
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        {# ── Health Issues (error mood detail) ── #}
+        {% if status == "running" and t and t.health_issues %}
+        <div class="health-issues">
+            <div class="health-issues__title">HEALTH ISSUES</div>
+            <div class="health-issues__list">
+                {% for issue in t.health_issues %}
+                <span class="health-issues__item">{{ issue }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {# ── Last Call (always rendered for running) ── #}
+        {% if status == "running" %}
+        <div class="agent-card__last-call">
+            {% if t and t.last_call_timestamp %}
+            <div class="last-call__header">
+                <span class="last-call__label">LAST CALL</span>
+                <span class="last-call__latency">{{ fmt_latency(t.last_call_latency_ms) }}{% if t.last_call_is_retry %} <span class="badge-retry">retry</span>{% endif %}</span>
+            </div>
+            <div class="last-call__detail">
+                <span class="last-call__model">{{ t.last_call_model }}</span>
+                <span class="last-call__tokens">{{ t.last_call_tokens_in }}in/{{ t.last_call_tokens_out }}out</span>
+                <span class="last-call__cost">${{ "%.4f"|format(t.last_call_cost_usd) }}</span>
+            </div>
+            {% if t.last_call_preview %}
+            <div class="last-call__preview">"{{ t.last_call_preview }}"</div>
+            {% endif %}
+            {% else %}
+            <div class="last-call__header">
+                <span class="last-call__label">LAST CALL</span>
+                <span class="last-call__latency" style="color: var(--text-muted);">-</span>
+            </div>
+            <div class="last-call__detail">
+                <span style="color: var(--text-muted); font-style: italic;">No calls yet</span>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {# ── Metrics ── #}
+        <div class="agent-card__metrics">
+            {% if status == "running" %}
+            {# CPU bar #}
+            {% set cpu = (t.cpu_pct if t and t.cpu_pct is defined and t.cpu_pct is not none else 0) %}
+            <div class="metric-row">
+                <span class="metric-row__label">CPU</span>
+                <div class="metric-bar">
+                    <div class="metric-bar__fill metric-bar__fill--cpu" style="width: {{ [cpu, 100]|min }}%;"></div>
+                </div>
+                <span class="metric-row__value">{{ "%.0f"|format(cpu) }}%</span>
+            </div>
+            {# RAM bar #}
+            {% set ram = (t.ram_mb if t and t.ram_mb is defined and t.ram_mb is not none else 0) %}
+            {% set ram_limit = (t.ram_limit_mb if t and t.ram_limit_mb is defined and t.ram_limit_mb is not none and t.ram_limit_mb > 0 else 2048) %}
+            {% set ram_pct = (ram / ram_limit * 100) if ram_limit > 0 else 0 %}
+            <div class="metric-row">
+                <span class="metric-row__label">RAM</span>
+                <div class="metric-bar">
+                    <div class="metric-bar__fill metric-bar__fill--ram" style="width: {{ [ram_pct, 100]|min }}%;"></div>
+                </div>
+                <span class="metric-row__value">{{ "%.0f"|format(ram) }}MB</span>
+            </div>
+
+            {# ── Mem0 Memories ── #}
+            {% set mem0_count = t.mem0_memory_count if t and t.mem0_memory_count else 0 %}
+            {% set mem0_delta = t.mem0_delta if t and t.mem0_delta is defined else 0 %}
+            {% set mem0_caps = t.mem0_total_captures if t and t.mem0_total_captures else 0 %}
+            {% set mem0_revts = t.mem0_total_recalls if t and t.mem0_total_recalls else 0 %}
+            {% set mem0_rmems = t.mem0_recall_memories if t and t.mem0_recall_memories else 0 %}
+            <div style="margin:6px 0 0;padding:6px 10px;border-radius:10px;background:rgba(139,92,246,0.05);border:1px solid rgba(139,92,246,0.12);overflow:hidden;">
+                {# Header: label + count + delta #}
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#a78bfa;">MEMORIES</span>
+                    <div style="display:flex;align-items:baseline;gap:4px;">
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.95rem;font-weight:700;color:#f4f4f5;">{{ mem0_count }}</span>
+                        {% if mem0_delta > 0 %}
+                        <span style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;font-weight:600;color:#a78bfa;">(+{{ mem0_delta }})</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {# Progress bar #}
+                <div style="height:3px;background:rgba(255,255,255,0.05);border-radius:3px;margin-top:4px;overflow:hidden;">
+                    <div style="height:100%;border-radius:3px;background:linear-gradient(90deg,#8b5cf6,#a78bfa);transition:width 0.6s ease;width:{{ [mem0_count, 100]|min }}%;"></div>
+                </div>
+                {# Stats row #}
+                <div style="display:flex;gap:8px;margin-top:3px;font-size:0.6rem;font-family:'JetBrains Mono',monospace;color:#71717a;">
+                    <span title="Total memories captured (before dedup)">{{ mem0_caps }} captured</span>
+                    <span style="color:rgba(255,255,255,0.1);">&middot;</span>
+                    <span title="Times memories were injected into context">{{ mem0_revts }} recalls</span>
+                    {% if mem0_rmems > 0 %}
+                    <span style="color:rgba(255,255,255,0.1);">&middot;</span>
+                    <span title="Total memories injected into agent context">{{ mem0_rmems }} injected</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# ── Skills ── #}
+            {% set sk_count = t.skills_count if t and t.skills_count else 0 %}
+            <div style="margin:4px 0 0;padding:4px 10px;border-radius:10px;overflow:hidden;background:{% if sk_count > 0 %}rgba(16,185,129,0.05){% else %}transparent{% endif %};border:1px solid {% if sk_count > 0 %}rgba(16,185,129,0.12){% else %}rgba(255,255,255,0.03){% endif %};">
+                <span style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#10b981;display:block;margin-bottom:{% if sk_count > 0 %}3px{% else %}0{% endif %};">SKILLS ({{ sk_count }})</span>
+                {% if sk_count > 0 %}
+                <div style="display:flex;flex-wrap:wrap;gap:3px;">
+                    {% for name in t.skills_names %}
+                    <span style="padding:1px 6px;border-radius:10px;font-size:0.62rem;font-weight:500;background:rgba(16,185,129,0.1);color:#34d399;border:1px solid rgba(16,185,129,0.2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;" title="{{ name }}">{{ name }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <span style="font-size:0.62rem;color:#71717a;font-style:italic;">No skills created yet</span>
+                {% endif %}
+            </div>
+
+            {# ── Bootstrap / Prompt Overflow Badge ── #}
+            {% if t and t.bootstrap_budget > 0 %}
+            {% set bp = t.bootstrap_pct %}
+            {% set b_color = "#ef4444" if bp >= 100 else ("#f59e0b" if bp >= 80 else "#10b981") %}
+            {% set b_bg = "rgba(239,68,68,0.08)" if bp >= 100 else ("rgba(245,158,11,0.08)" if bp >= 80 else "rgba(16,185,129,0.05)") %}
+            {% set b_border = "rgba(239,68,68,0.25)" if bp >= 100 else ("rgba(245,158,11,0.2)" if bp >= 80 else "rgba(16,185,129,0.12)") %}
+            {% set b_label = "PROMPT OVERFLOW" if bp >= 100 else ("CONTEXT WARNING" if bp >= 80 else "CONTEXT OK") %}
+            <div style="margin:4px 0 0;padding:5px 10px;border-radius:10px;background:{{ b_bg }};border:1px solid {{ b_border }};overflow:hidden;"
+                 title="{% for fname, fsize in t.bootstrap_files.items() %}{{ fname }}: {{ "%.1f"|format(fsize / 1024) }}KB&#10;{% endfor %}Budget: {{ "%.1f"|format(t.bootstrap_budget / 1024) }}KB | Used: {{ "%.1f"|format(t.bootstrap_used / 1024) }}KB">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:0.62rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:{{ b_color }};">{{ b_label }}</span>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;font-weight:700;color:{{ b_color }};">{{ bp }}%</span>
+                </div>
+                <div style="height:3px;background:rgba(255,255,255,0.05);border-radius:3px;margin-top:3px;overflow:hidden;">
+                    <div style="height:100%;border-radius:3px;background:{{ b_color }};transition:width 0.6s ease;width:{{ [bp, 100]|min }}%;"></div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;font-size:0.58rem;font-family:'JetBrains Mono',monospace;color:#71717a;">
+                    {% for fname, fsize in t.bootstrap_files.items() %}
+                    <span{% if fname == "TOOLS.md" and fsize < 200 %} style="color:#ef4444;font-weight:600;"{% endif %}>{{ fname[:12] }}:{{ "%.1f"|format(fsize / 1024) }}K</span>
+                    {% if not loop.last %}<span style="color:rgba(255,255,255,0.1);">&middot;</span>{% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {# ── Compact LLM Stats ── #}
+            {% set tk_in = (t.total_tokens_in if t and t.total_tokens_in else 0) %}
+            {% set tk_out = (t.total_tokens_out if t and t.total_tokens_out else 0) %}
+            {% set tk_total = tk_in + tk_out %}
+            {% set cost_val = (t.total_cost_usd if t and t.total_cost_usd else (u.cost_total if u else 0)) %}
+            <div class="compact-stats">
+                <span class="compact-stat" title="Total tokens">{{ fmt_tokens(tk_total if tk_total else (u.total_tokens if u else 0)) }} tk</span>
+                <span class="compact-stat__sep">&middot;</span>
+                <span class="compact-stat" title="Total cost">{%- if cost_val > 0 %}${{ "%.3f"|format(cost_val) }}{% else %}$0.00{% endif -%}</span>
+                <span class="compact-stat__sep">&middot;</span>
+                <span class="compact-stat" title="Avg latency">{%- if t and t.avg_latency_ms is defined and t.avg_latency_ms is not none and t.avg_latency_ms > 0 %}{{ fmt_latency(t.avg_latency_ms) }}{% else %}-{% endif -%} avg</span>
+                <span class="compact-stat__sep">&middot;</span>
+                <span class="compact-stat" title="P95 latency">{%- if t and t.p95_latency_ms is defined and t.p95_latency_ms is not none and t.p95_latency_ms > 0 %}{{ fmt_latency(t.p95_latency_ms) }}{% else %}-{% endif -%} p95</span>
+            </div>
+
+            {# Network I/O + messages + uptime #}
+            <div class="net-io">
+                <span class="net-io__item">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="7 17 12 12 17 17" />
+                        <line x1="12" y1="12" x2="12" y2="22" />
+                    </svg>
+                    {{ fmt_bytes(t.net_rx_bytes if t and t.net_rx_bytes is defined and t.net_rx_bytes is not none else 0) }}
+                </span>
+                <span class="net-io__item">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="17 7 12 12 7 7" />
+                        <line x1="12" y1="12" x2="12" y2="2" />
+                    </svg>
+                    {{ fmt_bytes(t.net_tx_bytes if t and t.net_tx_bytes is defined and t.net_tx_bytes is not none else 0) }}
+                </span>
+                <span class="net-io__item" title="Messages in/out">
+                    {{ (t.total_messages_in if t and t.total_messages_in else 0) }}in/{{ (t.total_messages_out if t and t.total_messages_out else 0) }}out
+                </span>
+                <span class="net-io__item" title="Uptime">
+                    {% if t and t.uptime_s is defined and t.uptime_s is not none and t.uptime_s > 0 %}{{ fmt_uptime(t.uptime_s) }}{% else %}0s{% endif %}
+                </span>
+            </div>
+
+            {# Error badge #}
+            {% if t and t.error_count is defined and t.error_count is not none and t.error_count > 0 %}
+            <span class="error-badge">{{ t.error_count }} error{{ "s" if t.error_count != 1 }}</span>
+            {% endif %}
+
+            {% else %}
+            {# Stopped / exited / other #}
+            <div class="agent-stopped-msg">
+                Agent stopped
+                {% if u and u.total_tokens > 0 %}
+                <div class="mini-stats" style="margin-top: 8px;">
+                    <div class="mini-stat">
+                        <div class="mini-stat__value">{{ fmt_tokens(u.total_tokens) }}</div>
+                        <div class="mini-stat__label">Tokens</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="mini-stat__value">${{ "%.2f"|format(u.cost_total) }}</div>
+                        <div class="mini-stat__label">Cost</div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        {# ── Actions ── #}
+        <div class="agent-card__actions">
+            <a href="/agents/{{ agent.agent_id }}" class="btn btn-sm btn-ghost">Detail</a>
+            <a href="/logs/{{ agent.agent_id }}" class="btn btn-sm btn-secondary">Logs</a>
+            {% if agent.gateway_port %}
+            <button type="button" class="btn btn-sm btn-primary mini-chat-toggle"
+                    data-agent-id="{{ agent.agent_id }}">Chat</button>
+            {% else %}
+            <a href="/chat/{{ agent.agent_id }}" class="btn btn-sm btn-ghost" title="No gateway port">Chat</a>
+            {% endif %}
+            {% if status == "running" %}
+            <form hx-post="/api/stop/{{ agent.agent_id }}" hx-target="#agents-table" hx-swap="morph:innerHTML"
+                hx-confirm="Stop agent {{ agent.agent_name }}?">
+                <button type="submit" class="btn btn-sm btn-secondary"
+                    style="border-color: var(--danger-subtle); color: var(--danger) !important;">Stop</button>
+            </form>
+            {% elif status in ("exited", "created") %}
+            <form hx-post="/api/start/{{ agent.agent_id }}" hx-target="#agents-table" hx-swap="morph:innerHTML"
+                hx-confirm="Start agent {{ agent.agent_name }}?">
+                <button type="submit" class="btn btn-sm btn-primary">Start</button>
+            </form>
+            {% endif %}
+            <form hx-post="/api/destroy/{{ agent.agent_id }}" hx-target="#agents-table" hx-swap="morph:innerHTML"
+                hx-confirm="Destroy agent {{ agent.agent_name }}? This cannot be undone.">
+                <button type="submit" class="btn btn-sm btn-danger">Destroy</button>
+            </form>
+        </div>
+        <div id="mc-{{ agent.agent_id }}" class="mc-panel"></div>
+    </div>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No agents spawned yet.</p>
+        <a href="/spawn" class="btn btn-primary">Spawn your first agent</a>
+    </div>
+    {% endif %}
